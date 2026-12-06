@@ -28,19 +28,71 @@ class LaundryOrderTest extends TestCase
             'name' => 'Dry Clean',
             'price_per_kg' => 120,
         ]);
+        ServiceType::create([
+            'name' => 'Wash',
+            'price_per_kg' => 50,
+        ]);
+        ServiceType::create([
+            'name' => 'Iron Only',
+            'price_per_kg' => 30,
+        ]);
+        ServiceType::create([
+            'name' => 'Wash, Dry, Fold',
+            'price_per_kg' => 45,
+        ]);
 
         $this->get('/create-order')
             ->assertOk()
             ->assertInertia(fn ($page) => $page
                 ->component('laundry/Create')
-                ->has('serviceTypes', 1)
-                ->where('serviceTypes.0.name', 'Dry Clean'));
+                ->has('serviceTypes', 2)
+                ->where('serviceTypes.0.name', 'Dry Clean')
+                ->where('serviceTypes.1.name', 'Wash')
+                ->where('today', now()->toDateString()));
+    }
+
+    public function test_new_orders_reject_service_types_outside_wash_and_dry_clean(): void
+    {
+        $service = ServiceType::create([
+            'name' => 'Iron Only',
+            'price_per_kg' => 30,
+        ]);
+
+        $this->from('/create-order')->post('/orders', [
+            'customer_name' => 'Test Customer',
+            'contact_number' => '09936063268',
+            'address' => '1 Example Street, Barangay Uno, City, Province',
+            'pickup_date' => now()->addDay()->toDateString(),
+            'items' => [
+                [
+                    'service_type_id' => (string) $service->id,
+                    'weight_kg' => '1',
+                ],
+            ],
+        ])->assertRedirect('/create-order')
+            ->assertSessionHasErrors('items.0.service_type_id');
+
+        $this->assertDatabaseCount('laundry_orders', 0);
+    }
+
+    public function test_customer_lookup_returns_the_saved_name_and_address(): void
+    {
+        Customer::create([
+            'name' => 'Returning Customer',
+            'phone' => '9936063268',
+            'address' => '42 Main Street, Barangay Uno, Cebu City, Cebu',
+        ]);
+
+        $this->getJson('/customers/lookup?contact_number=%2B63%20%28993%29%20606-3268')
+            ->assertOk()
+            ->assertJsonPath('customer.name', 'Returning Customer')
+            ->assertJsonPath('customer.address', '42 Main Street, Barangay Uno, Cebu City, Cebu');
     }
 
     public function test_order_can_be_viewed_and_edited(): void
     {
         $serviceType = ServiceType::create([
-            'name' => 'Wash & Fold',
+            'name' => 'Wash',
             'price_per_kg' => 50,
         ]);
         $customer = Customer::create([
@@ -62,7 +114,7 @@ class LaundryOrderTest extends TestCase
         Delivery::create([
             'laundry_order_id' => $order->id,
             'delivery_date' => now()->addDays(3)->toDateString(),
-            'delivery_status' => 'unassigned',
+            'delivery_status' => 'scheduled',
         ]);
 
         $this->get("/orders/{$order->id}/edit")
@@ -106,15 +158,15 @@ class LaundryOrderTest extends TestCase
         ]);
         $this->assertDatabaseHas('deliveries', [
             'laundry_order_id' => $order->id,
-            'delivery_date' => Carbon::parse($pickupDate)->startOfDay()->toDateTimeString(),
-            'delivery_status' => 'unassigned',
+            'delivery_date' => Carbon::parse($pickupDate)->addDays(2)->startOfDay()->toDateTimeString(),
+            'delivery_status' => 'scheduled',
         ]);
     }
 
     public function test_editing_a_delivered_order_keeps_it_paid_and_completed(): void
     {
         $serviceType = ServiceType::create([
-            'name' => 'Wash & Fold',
+            'name' => 'Wash',
             'price_per_kg' => 50,
         ]);
         $customer = Customer::create([
@@ -164,7 +216,7 @@ class LaundryOrderTest extends TestCase
     public function test_cancelling_an_order_cancels_its_delivery_and_refunds_payment(): void
     {
         $serviceType = ServiceType::create([
-            'name' => 'Wash & Fold',
+            'name' => 'Wash',
             'price_per_kg' => 50,
         ]);
         $customer = Customer::create([
@@ -232,7 +284,7 @@ class LaundryOrderTest extends TestCase
         Delivery::create([
             'laundry_order_id' => $order->id,
             'delivery_date' => now()->addDays(3)->toDateString(),
-            'delivery_status' => 'unassigned',
+            'delivery_status' => 'scheduled',
         ]);
 
         $this->delete("/orders/{$order->id}")
@@ -262,6 +314,7 @@ class LaundryOrderTest extends TestCase
         $this->from('/create-order')->post('/orders', [
             'customer_name' => 'Test Customer',
             'contact_number' => '+63 (993) 606-3268',
+            'address' => '  42 Main Street, Barangay Uno,  Cebu City, Cebu  ',
             'pickup_date' => $pickupDate,
             'items' => [
                 [
@@ -275,6 +328,7 @@ class LaundryOrderTest extends TestCase
         $this->assertDatabaseHas('customers', [
             'name' => 'Test Customer',
             'phone' => '9936063268',
+            'address' => '42 Main Street, Barangay Uno, Cebu City, Cebu',
         ]);
 
         $this->assertDatabaseHas('service_types', [
@@ -299,19 +353,69 @@ class LaundryOrderTest extends TestCase
         ]);
 
         $this->assertDatabaseHas('deliveries', [
-            'delivery_date' => Carbon::parse($pickupDate)->startOfDay()->toDateTimeString(),
-            'delivery_status' => 'unassigned',
+            'delivery_address' => '42 Main Street, Barangay Uno, Cebu City, Cebu',
+            'delivery_date' => Carbon::parse($pickupDate)->addDays(2)->startOfDay()->toDateTimeString(),
+            'delivery_status' => 'scheduled',
         ]);
+    }
+
+    public function test_past_pickup_dates_are_rejected(): void
+    {
+        $service = ServiceType::create([
+            'name' => 'Wash',
+            'price_per_kg' => 50,
+        ]);
+
+        $this->from('/create-order')->post('/orders', [
+            'customer_name' => 'Test Customer',
+            'contact_number' => '09936063268',
+            'address' => '1 Example Street, Barangay Uno, City, Province',
+            'pickup_date' => now()->subDay()->toDateString(),
+            'items' => [
+                [
+                    'service_type_id' => (string) $service->id,
+                    'weight_kg' => '1',
+                ],
+            ],
+        ])->assertRedirect('/create-order')
+            ->assertSessionHasErrors('pickup_date');
+
+        $this->assertDatabaseCount('laundry_orders', 0);
+    }
+
+    public function test_order_submission_requires_a_non_empty_address(): void
+    {
+        $service = ServiceType::create([
+            'name' => 'Wash',
+            'price_per_kg' => 50,
+        ]);
+
+        $this->from('/create-order')->post('/orders', [
+            'customer_name' => 'Test Customer',
+            'contact_number' => '09936063268',
+            'address' => '   ',
+            'pickup_date' => now()->addDay()->toDateString(),
+            'items' => [
+                [
+                    'service_type_id' => (string) $service->id,
+                    'weight_kg' => '1',
+                ],
+            ],
+        ])->assertRedirect('/create-order')
+            ->assertSessionHasErrors('address');
+
+        $this->assertDatabaseCount('laundry_orders', 0);
     }
 
     public function test_new_order_updates_the_name_shown_for_all_orders_with_the_same_phone(): void
     {
         $service = ServiceType::create([
-            'name' => 'Wash & Fold',
+            'name' => 'Wash',
             'price_per_kg' => 50,
         ]);
         $order = [
             'contact_number' => '09936063268',
+            'address' => '1 Example Street, Barangay Uno, City, Province',
             'pickup_date' => now()->addDay()->toDateString(),
             'items' => [
                 [
@@ -321,14 +425,30 @@ class LaundryOrderTest extends TestCase
             ],
         ];
 
-        $this->post('/orders', ['customer_name' => 'First Name'] + $order)->assertRedirect();
+        $this->post('/orders', [
+            'customer_name' => 'First Name',
+            'address' => '10 First Street, Barangay One, City, Province',
+        ] + $order)->assertRedirect();
         $this->travel(1)->seconds();
-        $this->post('/orders', ['customer_name' => '  uPDATEd   nAME  '] + $order)->assertRedirect();
+        $this->post('/orders', [
+            'customer_name' => '  uPDATEd   nAME  ',
+            'address' => '20 Second Street, Barangay Two, City, Province',
+        ] + $order)->assertRedirect();
 
         $this->assertDatabaseCount('customers', 1);
         $this->assertDatabaseHas('customers', [
             'phone' => '9936063268',
             'name' => 'Updated Name',
+            'address' => '20 Second Street, Barangay Two, City, Province',
+        ]);
+        $orders = LaundryOrder::query()->orderBy('id')->get();
+        $this->assertDatabaseHas('deliveries', [
+            'laundry_order_id' => $orders[0]->id,
+            'delivery_address' => '10 First Street, Barangay One, City, Province',
+        ]);
+        $this->assertDatabaseHas('deliveries', [
+            'laundry_order_id' => $orders[1]->id,
+            'delivery_address' => '20 Second Street, Barangay Two, City, Province',
         ]);
 
         $this->get('/orders-list')
@@ -337,6 +457,8 @@ class LaundryOrderTest extends TestCase
                 ->has('orders.data', 2)
                 ->where('orders.total', 2)
                 ->where('orders.data.0.customer.name', 'Updated Name')
+                ->where('orders.data.0.customer.phone', '9936063268')
+                ->where('orders.data.0.delivery.delivery_address', '20 Second Street, Barangay Two, City, Province')
                 ->where('orders.data.1.customer.name', 'Updated Name'));
     }
 
@@ -350,6 +472,7 @@ class LaundryOrderTest extends TestCase
         $this->from('/create-order')->post('/orders', [
             'customer_name' => 'Test Customer',
             'contact_number' => '09936063268',
+            'address' => '1 Example Street, Barangay Uno, City, Province',
             'pickup_date' => now()->addDay()->toDateString(),
             'items' => [
                 [
@@ -375,6 +498,7 @@ class LaundryOrderTest extends TestCase
         $this->from('/create-order')->post('/orders', [
             'customer_name' => 'Test Customer',
             'contact_number' => '09936063268',
+            'address' => '1 Example Street, Barangay Uno, City, Province',
             'pickup_date' => now()->addDay()->toDateString(),
             'items' => [
                 [
@@ -390,10 +514,10 @@ class LaundryOrderTest extends TestCase
         $this->assertDatabaseCount('laundry_orders', 0);
     }
 
-    public function test_express_orders_add_the_fee_and_use_the_pickup_date_for_delivery(): void
+    public function test_express_orders_add_the_fee_and_use_the_express_delivery_schedule(): void
     {
         $service = ServiceType::create([
-            'name' => 'Wash & Fold',
+            'name' => 'Wash',
             'price_per_kg' => 50,
         ]);
         $pickupDate = now()->addDay()->toDateString();
@@ -401,6 +525,7 @@ class LaundryOrderTest extends TestCase
         $this->from('/create-order')->post('/orders', [
             'customer_name' => 'Express Customer',
             'contact_number' => '09936063268',
+            'address' => '1 Example Street, Barangay Uno, City, Province',
             'pickup_date' => $pickupDate,
             'express_service' => true,
             'items' => [
@@ -419,7 +544,7 @@ class LaundryOrderTest extends TestCase
         ]);
 
         $this->assertDatabaseHas('deliveries', [
-            'delivery_date' => Carbon::parse($pickupDate)->startOfDay()->toDateTimeString(),
+            'delivery_date' => Carbon::parse($pickupDate)->addDay()->startOfDay()->toDateTimeString(),
         ]);
     }
 

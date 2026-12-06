@@ -12,6 +12,7 @@ Route::get('/', function () {
 
 Route::middleware(['auth'])->group(function () {
     Route::get('/create-order', [LaundryOrderController::class, 'create'])->name('orders.create');
+    Route::get('/customers/lookup', [LaundryOrderController::class, 'lookupCustomer'])->name('customers.lookup');
     Route::post('/orders', [LaundryOrderController::class, 'store'])->name('orders.store');
     Route::get('/orders-list', [LaundryOrderController::class, 'index'])->name('orders.index');
     Route::get('/orders/{order}/edit', [LaundryOrderController::class, 'edit'])->name('orders.edit');

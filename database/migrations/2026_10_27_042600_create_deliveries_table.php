@@ -14,7 +14,7 @@ return new class extends Migration
         Schema::create('deliveries', function (Blueprint $table) {
             $table->id();
             $table->foreignId('laundry_order_id')->constrained('laundry_orders')->onDelete('cascade');
-            $table->string('delivery_status')->default('unassigned'); 
+            $table->string('delivery_status')->default('scheduled');
             $table->timestamp('delivered_at')->nullable();
             $table->timestamps();
         });

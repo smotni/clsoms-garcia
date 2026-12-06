@@ -15,7 +15,7 @@ class UpdateDeliveryRequest extends FormRequest
     {
         return [
             'delivery_date' => ['sometimes', 'date', 'after_or_equal:today'],
-            'delivery_status' => ['sometimes', 'in:unassigned,rescheduled,in_transit,delivered,cancelled'],
+            'delivery_status' => ['sometimes', 'in:scheduled,in_transit,delivered,rescheduled,cancelled'],
         ];
     }
 }

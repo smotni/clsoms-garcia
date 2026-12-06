@@ -8,7 +8,9 @@ use App\Models\LaundryOrder;
 use App\Models\ServiceType;
 use App\Services\DashboardSummaryService;
 use App\Services\LaundryOrderService;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
 use Inertia\Inertia;
 
 class LaundryOrderController extends Controller
@@ -22,9 +24,11 @@ class LaundryOrderController extends Controller
     {
         return Inertia::render('laundry/Create', [
             'serviceTypes' => ServiceType::query()
+                ->whereIn('name', ['Dry Clean', 'Wash'])
                 ->orderBy('name')
                 ->get(['id', 'name', 'price_per_kg']),
             'expressFee' => LaundryOrderService::EXPRESS_SERVICE_FEE,
+            'today' => now()->toDateString(),
         ]);
     }
 
@@ -45,6 +49,18 @@ class LaundryOrderController extends Controller
         $this->orderService->processNewOrder($request->validated());
 
         return redirect()->back()->with('success', 'Laundry order created successfully!');
+    }
+
+    public function lookupCustomer(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'contact_number' => ['required', 'string', 'regex:/^[+0-9() .-]{10,20}$/'],
+        ]);
+        $customer = $this->orderService->findCustomerByPhone($validated['contact_number']);
+
+        return response()->json([
+            'customer' => $customer?->only(['name', 'address']),
+        ]);
     }
 
     public function edit(LaundryOrder $order)

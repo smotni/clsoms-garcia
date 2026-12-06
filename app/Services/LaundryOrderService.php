@@ -21,16 +21,22 @@ class LaundryOrderService
     {
         return DB::transaction(function () use ($validatedData) {
             $phone = $this->formatPhone($validatedData['contact_number']);
+            $address = preg_replace('/\s+/', ' ', trim($validatedData['address'])) ?? '';
 
             if (strlen($phone) < 10 || strlen($phone) > 11) {
                 throw ValidationException::withMessages([
                     'contact_number' => 'Enter a valid contact number using 10–11 digits.',
                 ]);
             }
+            if ($address === '') {
+                throw ValidationException::withMessages([
+                    'address' => "Enter the customer's complete address.",
+                ]);
+            }
 
             $customer = Customer::firstOrNew(['phone' => $phone]);
             $customer->name = Str::title(preg_replace('/\s+/', ' ', trim($validatedData['customer_name'])) ?? '');
-            $customer->address ??= 'N/A';
+            $customer->address = $address;
             $customer->save();
 
             $expressService = (bool) ($validatedData['express_service'] ?? false);
@@ -74,15 +80,31 @@ class LaundryOrderService
                 'total_amount' => $grandTotal,
             ], $detailsData);
 
-            $deliveryDate = Carbon::parse($validatedData['pickup_date'])->toDateString();
+            $deliveryDate = $this->calculateDeliveryDate($validatedData['pickup_date'], $expressService);
 
             $order->delivery()->create([
                 'delivery_date' => $deliveryDate,
-                'delivery_status' => 'unassigned',
+                'delivery_status' => 'scheduled',
+                'delivery_address' => $address,
             ]);
 
             return $order->load(['customer', 'orderDetails.serviceType', 'delivery']);
         });
+    }
+
+    public function findCustomerByPhone(string $contactNumber): ?Customer
+    {
+        $phone = $this->formatPhone($contactNumber);
+
+        if (strlen($phone) < 10 || strlen($phone) > 11) {
+            throw ValidationException::withMessages([
+                'contact_number' => 'Enter a valid contact number using 10–11 digits.',
+            ]);
+        }
+
+        return Customer::query()
+            ->where('phone', $phone)
+            ->first(['id', 'name', 'address']);
     }
 
     public function updateOrder(LaundryOrder $order, array $validatedData): void
@@ -137,7 +159,7 @@ class LaundryOrderService
             if ($isCancelled) {
                 $orderStatus = 'cancelled';
                 $paymentStatus = 'Refunded';
-            } elseif ($delivery?->delivery_status === 'unassigned') {
+            } elseif ($delivery?->delivery_status === 'scheduled') {
                 $orderStatus = 'pending';
             } elseif (in_array($delivery?->delivery_status, ['in_transit', 'rescheduled'], true)) {
                 $orderStatus = 'processing';
@@ -158,22 +180,38 @@ class LaundryOrderService
                 $order->orderDetails()->create($detail);
             }
 
-            $deliveryDate = Carbon::parse($validatedData['pickup_date'])->toDateString();
-
             if ($delivery) {
-                $deliveryUpdates = ['delivery_date' => $deliveryDate];
+                $deliveryUpdates = [];
+                if ($delivery->delivery_status === 'scheduled') {
+                    $deliveryUpdates['delivery_date'] = $this->calculateDeliveryDate(
+                        $validatedData['pickup_date'],
+                        (bool) $order->express_service,
+                    );
+                }
                 if ($isCancelled) {
                     $deliveryUpdates['delivery_status'] = 'cancelled';
                     $deliveryUpdates['delivered_at'] = null;
                 }
-                $delivery->update($deliveryUpdates);
+                if ($deliveryUpdates !== []) {
+                    $delivery->update($deliveryUpdates);
+                }
             } else {
                 $order->delivery()->create([
-                    'delivery_date' => $deliveryDate,
-                    'delivery_status' => $isCancelled ? 'cancelled' : 'unassigned',
+                    'delivery_date' => $this->calculateDeliveryDate(
+                        $validatedData['pickup_date'],
+                        (bool) $order->express_service,
+                    ),
+                    'delivery_status' => $isCancelled ? 'cancelled' : 'scheduled',
                 ]);
             }
         });
+    }
+
+    private function calculateDeliveryDate(string $pickupDate, bool $expressService): string
+    {
+        return Carbon::parse($pickupDate)
+            ->addDays($expressService ? 1 : 2)
+            ->toDateString();
     }
 
     // ==========================================

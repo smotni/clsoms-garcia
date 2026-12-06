@@ -21,7 +21,10 @@ class DomainService
 
     public function formatPhone(string $phone): string
     {
-        $digits = preg_replace('/\D/', '', $phone);
+        $digits = preg_replace('/\D+/', '', $phone) ?? '';
+        if (str_starts_with($digits, '63') && strlen($digits) === 12) {
+            $digits = substr($digits, 2);
+        }
         if (str_starts_with($digits, '0')) {
             $digits = substr($digits, 1);
         }
@@ -63,9 +66,11 @@ class DomainService
         ];
     }
 
-    public function calculateDeliveryDate(string $pickupDate): string
+    public function calculateDeliveryDate(string $pickupDate, bool $expressService = false): string
     {
-        return Carbon::parse($pickupDate)->toDateString();
+        return Carbon::parse($pickupDate)
+            ->addDays($expressService ? 1 : 2)
+            ->toDateString();
     }
 
     public function createLaundryOrder(array $data): LaundryOrder
@@ -99,7 +104,8 @@ class DomainService
 
             Delivery::create([
                 'order_id'      => $order->order_id,
-                'delivery_date' => $this->calculateDeliveryDate($data['pickup_date']),
+                'delivery_date' => $this->calculateDeliveryDate($data['pickup_date'], $express),
+                'delivery_status' => 'scheduled',
             ]);
 
             return $order->load('customer', 'orderDetails.serviceType', 'delivery');
@@ -118,7 +124,10 @@ class DomainService
             $order->update($payload);
             if (isset($data['pickup_date']) && $order->delivery) {
                 $order->delivery->update([
-                    'delivery_date' => $this->calculateDeliveryDate($data['pickup_date']),
+                    'delivery_date' => $this->calculateDeliveryDate(
+                        $data['pickup_date'],
+                        (bool) $order->express_service,
+                    ),
                 ]);
             }
             return $order->fresh()->load('customer', 'orderDetails.serviceType', 'delivery');
@@ -135,11 +144,15 @@ class DomainService
                 ]);
             }
 
-            $deliveryDate = $this->calculateDeliveryDate(Carbon::parse($order->pickup_date)->toDateString());
+            $deliveryDate = $data['delivery_date'] ?? $this->calculateDeliveryDate(
+                Carbon::parse($order->pickup_date)->toDateString(),
+                (bool) $order->express_service,
+            );
 
             return $order->delivery()->create([
                 'delivery_date' => $deliveryDate,
-                'delivery_status' => 'unassigned',
+                'delivery_status' => 'scheduled',
+                'delivery_address' => $order->customer?->address,
             ]);
         });
     }
@@ -151,10 +164,11 @@ class DomainService
 
             $payload = [];
             if (array_key_exists('delivery_date', $data)) {
-                $orderPickupDate = $delivery->order?->pickup_date;
-                $payload['delivery_date'] = $orderPickupDate
-                    ? $this->calculateDeliveryDate(Carbon::parse($orderPickupDate)->toDateString())
-                    : $data['delivery_date'];
+                $payload['delivery_date'] = $data['delivery_date'];
+                if (!array_key_exists('delivery_status', $data)
+                    && !in_array($delivery->delivery_status, ['delivered', 'cancelled'], true)) {
+                    $payload['delivery_status'] = 'rescheduled';
+                }
             }
             if (array_key_exists('delivery_status', $data)) {
                 $payload['delivery_status'] = $data['delivery_status'];
@@ -164,20 +178,21 @@ class DomainService
             }
             $delivery->update($payload);
 
-            if (array_key_exists('delivery_status', $data) && $delivery->order) {
+            if (array_key_exists('delivery_status', $payload) && $delivery->order) {
+                $deliveryStatus = $payload['delivery_status'];
                 $orderStatus = [
-                    'unassigned' => 'pending',
+                    'scheduled' => 'pending',
                     'rescheduled' => 'processing',
                     'in_transit' => 'processing',
                     'delivered' => 'completed',
                     'cancelled' => 'cancelled',
-                ][$data['delivery_status']] ?? null;
+                ][$deliveryStatus] ?? null;
 
                 if ($orderStatus !== null) {
                     $orderUpdates = ['status' => $orderStatus];
-                    if ($data['delivery_status'] === 'delivered') {
+                    if ($deliveryStatus === 'delivered') {
                         $orderUpdates['payment_status'] = 'Paid';
-                    } elseif ($data['delivery_status'] === 'cancelled') {
+                    } elseif ($deliveryStatus === 'cancelled') {
                         $orderUpdates['payment_status'] = 'Refunded';
                     }
                     $delivery->order->update($orderUpdates);

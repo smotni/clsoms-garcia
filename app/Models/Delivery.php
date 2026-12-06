@@ -9,7 +9,13 @@ class Delivery extends Model
 {
     protected $table = 'deliveries';
 
-    protected $fillable = ['laundry_order_id', 'delivery_date', 'delivery_status', 'delivered_at'];
+    protected $fillable = [
+        'laundry_order_id',
+        'delivery_date',
+        'delivery_status',
+        'delivery_address',
+        'delivered_at',
+    ];
 
     protected $casts = [
         'delivery_date' => 'date',

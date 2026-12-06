@@ -25,7 +25,7 @@ class DeliveryTest extends TestCase
         $customer = Customer::create([
             'name' => 'Test Customer',
             'phone' => '9987654321',
-            'address' => 'N/A',
+            'address' => '42 Main Street, Barangay Uno, Cebu City, Cebu',
         ]);
 
         $order = LaundryOrder::create([
@@ -38,7 +38,8 @@ class DeliveryTest extends TestCase
         Delivery::create([
             'laundry_order_id' => $order->id,
             'delivery_date' => now()->addDays(2)->toDateString(),
-            'delivery_status' => 'unassigned',
+            'delivery_status' => 'scheduled',
+            'delivery_address' => '42 Main Street, Barangay Uno, Cebu City, Cebu',
         ]);
 
         $this->get('/deliveries')
@@ -47,10 +48,88 @@ class DeliveryTest extends TestCase
                 ->component('deliveries/Index')
                 ->has('deliveries.data', 1)
                 ->where('deliveries.data.0.order.customer.name', 'Test Customer')
-                ->where('deliveries.data.0.delivery_status', 'unassigned'));
+                ->where('deliveries.data.0.order.customer.phone', '9987654321')
+                ->where('deliveries.data.0.delivery_address', '42 Main Street, Barangay Uno, Cebu City, Cebu')
+                ->where('deliveries.data.0.delivery_status', 'scheduled')
+                ->where('summary.totalDeliveries', 1)
+                ->where('summary.scheduled', 1));
     }
 
-    public function test_deliveries_are_sorted_by_date_oldest_first(): void
+    public function test_delivery_search_and_status_filter_use_database_records(): void
+    {
+        $customer = Customer::create([
+            'name' => 'Another Customer',
+            'phone' => '9987654329',
+            'address' => 'N/A',
+        ]);
+        $order = LaundryOrder::create([
+            'customer_id' => $customer->id,
+            'status' => 'completed',
+            'pickup_date' => now()->addDay()->toDateString(),
+            'total_amount' => 300,
+        ]);
+        Delivery::create([
+            'laundry_order_id' => $order->id,
+            'delivery_date' => now()->addDays(2)->toDateString(),
+            'delivery_status' => 'delivered',
+        ]);
+
+        $this->get('/deliveries?search=Another&status=delivered')
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->has('deliveries.data', 1)
+                ->where('deliveries.data.0.order.customer.name', 'Another Customer')
+                ->where('filters.search', 'Another')
+                ->where('filters.status', 'delivered')
+                ->where('summary.totalDeliveries', 1)
+                ->where('summary.delivered', 1));
+
+        $this->get('/deliveries?search=%23'.$order->id)
+            ->assertInertia(fn ($page) => $page
+                ->has('deliveries.data', 1)
+                ->where('deliveries.data.0.laundry_order_id', $order->id));
+    }
+
+    public function test_rescheduling_a_delivery_persists_date_and_updates_order_status(): void
+    {
+        $customer = Customer::create([
+            'name' => 'Reschedule Customer',
+            'phone' => '9987654330',
+            'address' => 'N/A',
+        ]);
+        $order = LaundryOrder::create([
+            'customer_id' => $customer->id,
+            'status' => 'pending',
+            'pickup_date' => now()->addDay()->toDateString(),
+            'total_amount' => 300,
+        ]);
+        $delivery = Delivery::create([
+            'laundry_order_id' => $order->id,
+            'delivery_date' => now()->addDays(3)->toDateString(),
+            'delivery_status' => 'scheduled',
+        ]);
+        $newDate = now()->addDays(5)->toDateString();
+
+        $this->from('/deliveries')->patch("/deliveries/{$delivery->id}", [
+            'delivery_date' => $newDate,
+        ])->assertRedirect('/deliveries');
+
+        $this->assertDatabaseHas('deliveries', [
+            'id' => $delivery->id,
+            'delivery_date' => \Carbon\Carbon::parse($newDate)->startOfDay()->toDateTimeString(),
+            'delivery_status' => 'rescheduled',
+        ]);
+        $this->assertDatabaseHas('laundry_orders', [
+            'id' => $order->id,
+            'status' => 'processing',
+        ]);
+
+        $this->from('/deliveries')->patch("/deliveries/{$delivery->id}", [
+            'delivery_status' => 'unassigned',
+        ])->assertSessionHasErrors('delivery_status');
+    }
+
+    public function test_deliveries_are_sorted_by_date_newest_first(): void
     {
         $customer = Customer::create([
             'name' => 'Test Customer',
@@ -73,20 +152,20 @@ class DeliveryTest extends TestCase
         Delivery::create([
             'laundry_order_id' => $olderOrder->id,
             'delivery_date' => now()->addDay()->toDateString(),
-            'delivery_status' => 'unassigned',
+            'delivery_status' => 'scheduled',
             'created_at' => now()->subDay(),
         ]);
         Delivery::create([
             'laundry_order_id' => $newerOrder->id,
             'delivery_date' => now()->addDays(3)->toDateString(),
-            'delivery_status' => 'unassigned',
+            'delivery_status' => 'scheduled',
             'created_at' => now(),
         ]);
 
         $this->get('/deliveries')
             ->assertInertia(fn ($page) => $page
-                ->where('deliveries.data.0.laundry_order_id', $olderOrder->id)
-                ->where('deliveries.data.1.laundry_order_id', $newerOrder->id));
+                ->where('deliveries.data.0.laundry_order_id', $newerOrder->id)
+                ->where('deliveries.data.1.laundry_order_id', $olderOrder->id));
     }
 
     public function test_delivering_an_order_marks_it_paid_and_completed(): void
@@ -107,7 +186,7 @@ class DeliveryTest extends TestCase
         $delivery = Delivery::create([
             'laundry_order_id' => $order->id,
             'delivery_date' => now()->addDays(2)->toDateString(),
-            'delivery_status' => 'unassigned',
+            'delivery_status' => 'scheduled',
         ]);
 
         $this->from('/deliveries')
@@ -126,7 +205,7 @@ class DeliveryTest extends TestCase
         ]);
 
         $this->patch("/deliveries/{$delivery->id}", [
-            'delivery_status' => 'unassigned',
+            'delivery_status' => 'scheduled',
         ])->assertRedirect('/deliveries');
 
         $this->assertDatabaseHas('laundry_orders', [

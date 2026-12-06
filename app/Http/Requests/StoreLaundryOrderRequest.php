@@ -3,12 +3,20 @@
 namespace App\Http\Requests;
 
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Database\Query\Builder;
+use Illuminate\Validation\Rule;
 
 class StoreLaundryOrderRequest extends FormRequest
 {
     public function authorize(): bool
     {
         return true; // MUST BE TRUE
+    }
+
+    protected function prepareForValidation(): void
+    {
+        $address = preg_replace('/\s+/', ' ', trim((string) $this->input('address', ''))) ?? '';
+        $this->merge(['address' => $address]);
     }
 
     public function rules(): array
@@ -19,12 +27,17 @@ class StoreLaundryOrderRequest extends FormRequest
             'customer_name'     => ['required', 'string', 'max:100', 'regex:/^[a-zA-Z\s\.\-]+$/'],
             
             'contact_number'    => ['required', 'string', 'regex:/^[+0-9() .-]{10,20}$/'],
+            'address'           => ['required', 'string', 'max:500'],
             'pickup_date'       => ['required', 'date', 'after_or_equal:today'],
             'payment_status'    => ['nullable', 'in:Unpaid,Paid'],
             'express_service'   => ['nullable', 'boolean'],
 
             'items'                     => ['required', 'array', 'min:1'],
-            'items.*.service_type_id'   => ['required', 'exists:service_types,id'],
+            'items.*.service_type_id'   => [
+                'required',
+                Rule::exists('service_types', 'id')
+                    ->where(fn (Builder $query) => $query->whereIn('name', ['Dry Clean', 'Wash'])),
+            ],
             
             // Max weight is now strictly 100kg per item
             'items.*.weight_kg'         => [
@@ -57,6 +70,8 @@ class StoreLaundryOrderRequest extends FormRequest
         return [
             'customer_name.regex'        => 'The customer name may only contain letters, spaces, and hyphens.',
             'contact_number.regex'       => 'Enter a valid contact number using 10–11 digits.',
+            'address.required'           => "Enter the customer's complete address.",
+            'address.max'                => 'The address may not be greater than 500 characters.',
             'pickup_date.after_or_equal' => 'Pickup date cannot be in the past.',
             'items.required'             => 'At least one service item is required.',
             'items.*.weight_kg.min'      => 'Weight must be greater than 0.',

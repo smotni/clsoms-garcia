@@ -9,6 +9,7 @@ use App\Models\LaundryOrder;
 use App\Services\DomainService;
 use Illuminate\Http\JsonResponse; // Added for strict return typing
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -16,16 +17,54 @@ class DeliveryController extends Controller
 {
     public function __construct(private DomainService $service) {}
 
-    public function indexPage(): Response
+    public function indexPage(Request $request): Response
     {
-        $deliveries = Delivery::whereHas('order')
-            ->with(['order.customer', 'order.orderDetails.serviceType'])
-            ->orderBy('delivery_date')
-            ->orderBy('id')
-            ->paginate(15);
+        $filters = $request->validate([
+            'search' => ['nullable', 'string', 'max:100'],
+            'status' => ['nullable', 'in:scheduled,in_transit,delivered,rescheduled,cancelled'],
+        ]);
+
+        $query = Delivery::whereHas('order')
+            ->with(['order.customer', 'order.orderDetails.serviceType']);
+
+        if (isset($filters['search']) && $filters['search'] !== '') {
+            $search = trim($filters['search']);
+            $orderIdSearch = ltrim($search, '#');
+            $query->whereHas('order', function ($orderQuery) use ($search, $orderIdSearch) {
+                $orderQuery->whereHas('customer', fn ($customerQuery) => $customerQuery
+                    ->where('name', 'like', "%{$search}%"));
+
+                if (ctype_digit($orderIdSearch)) {
+                    $orderQuery->orWhere('id', (int) $orderIdSearch);
+                }
+            });
+        }
+
+        if (!empty($filters['status'])) {
+            $query->where('delivery_status', $filters['status']);
+        }
+
+        $deliveries = $query
+            ->orderByDesc('delivery_date')
+            ->orderByDesc('id')
+            ->paginate(15)
+            ->withQueryString();
+
+        $summaryQuery = Delivery::whereHas('order');
+        $summary = [
+            'totalDeliveries' => (clone $summaryQuery)->count(),
+            'scheduled' => (clone $summaryQuery)->where('delivery_status', 'scheduled')->count(),
+            'inTransit' => (clone $summaryQuery)->where('delivery_status', 'in_transit')->count(),
+            'delivered' => (clone $summaryQuery)->where('delivery_status', 'delivered')->count(),
+        ];
 
         return Inertia::render('deliveries/Index', [
             'deliveries' => $deliveries,
+            'summary' => $summary,
+            'filters' => [
+                'search' => $filters['search'] ?? '',
+                'status' => $filters['status'] ?? '',
+            ],
         ]);
     }
 

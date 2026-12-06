@@ -3,7 +3,6 @@
 namespace Database\Seeders;
 
 use App\Models\User;
-use App\Models\ServiceType;
 use Illuminate\Database\Seeder;
 
 class DatabaseSeeder extends Seeder
@@ -20,14 +19,6 @@ class DatabaseSeeder extends Seeder
             'email' => 'test@example.com',
         ]);
 
-        ServiceType::firstOrCreate(
-            ['name' => 'Wash & Fold'],
-            ['price_per_kg' => 50.00],
-        );
-
-        ServiceType::firstOrCreate(
-            ['name' => 'Dry Clean'],
-            ['price_per_kg' => 120.00],
-        );
+        $this->call(ServiceTypeSeeder::class);
     }
 }

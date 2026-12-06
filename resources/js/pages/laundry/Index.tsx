@@ -1,14 +1,8 @@
+import { LaundrySummaryCards, type LaundrySummary } from '@/components/laundry-summary-cards';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import {
-    Dialog,
-    DialogContent,
-    DialogDescription,
-    DialogHeader,
-    DialogTitle,
-} from '@/components/ui/dialog';
-import { LaundrySummaryCards, type LaundrySummary } from '@/components/laundry-summary-cards';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import AppLayout from '@/layouts/app-layout';
 import { Head, Link, router } from '@inertiajs/react';
@@ -18,13 +12,13 @@ import { useState } from 'react';
 interface Order {
     id: number;
     order_id?: number;
-    customer?: { name?: string | null; phone?: string | null } | null;
+    customer?: { name?: string | null; phone?: string | null; address?: string | null } | null;
     status?: string | null;
     payment_status?: string | null;
     pickup_date?: string | null;
     express_service?: boolean;
     express_fee?: string | number | null;
-    delivery?: { delivery_status?: string | null; delivery_date?: string | null } | null;
+    delivery?: { delivery_status?: string | null; delivery_date?: string | null; delivery_address?: string | null } | null;
     order_details?: {
         id: number;
         weight: string | number;
@@ -58,13 +52,11 @@ const statusStyles: Record<string, string> = {
     processing: 'border-blue-200 bg-blue-50 text-blue-700 dark:border-blue-900 dark:bg-blue-950 dark:text-blue-300',
     ready: 'border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-900 dark:bg-emerald-950 dark:text-emerald-300',
     completed: 'border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-900 dark:bg-emerald-950 dark:text-emerald-300',
+    scheduled: 'border-amber-200 bg-amber-50 text-amber-700 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-300',
+    rescheduled: 'border-violet-200 bg-violet-50 text-violet-700 dark:border-violet-900 dark:bg-violet-950 dark:text-violet-300',
+    in_transit: 'border-blue-200 bg-blue-50 text-blue-700 dark:border-blue-900 dark:bg-blue-950 dark:text-blue-300',
+    delivered: 'border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-900 dark:bg-emerald-950 dark:text-emerald-300',
     cancelled: 'border-destructive/20 bg-destructive/10 text-destructive',
-};
-
-const paymentStatusStyles: Record<string, string> = {
-    unpaid: 'border-amber-200 bg-amber-50 text-amber-700 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-300',
-    paid: 'border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-900 dark:bg-emerald-950 dark:text-emerald-300',
-    refunded: 'border-violet-200 bg-violet-50 text-violet-700 dark:border-violet-900 dark:bg-violet-950 dark:text-violet-300',
 };
 
 function formatCurrency(amount: string | number | null | undefined) {
@@ -164,12 +156,11 @@ export default function Index({ orders, summary }: IndexProps) {
                                     <Table>
                                         <TableHeader>
                                             <TableRow>
-                                                <TableHead className="pl-6">Order</TableHead>
-                                                <TableHead>Customer</TableHead>
-                                                <TableHead>Status</TableHead>
-                                                <TableHead>Payment status</TableHead>
+                                                <TableHead className="pl-6">Order ID</TableHead>
+                                                <TableHead>Customer details</TableHead>
+                                                <TableHead>Laundry status</TableHead>
                                                 <TableHead>Delivery status</TableHead>
-                                                <TableHead>Total</TableHead>
+                                                <TableHead>Grand total</TableHead>
                                                 <TableHead className="pr-6 text-right">Date created</TableHead>
                                                 <TableHead className="pr-6 text-right">Actions</TableHead>
                                             </TableRow>
@@ -177,26 +168,26 @@ export default function Index({ orders, summary }: IndexProps) {
                                         <TableBody>
                                             {orders.data.map((order) => {
                                                 const status = order.status?.trim() || 'Pending';
-                                                const statusClass = statusStyles[status.toLowerCase()] ?? 'border-muted bg-muted text-muted-foreground';
+                                                const statusClass =
+                                                    statusStyles[status.toLowerCase()] ?? 'border-muted bg-muted text-muted-foreground';
 
                                                 return (
                                                     <TableRow key={order.order_id ?? order.id}>
                                                         <TableCell className="pl-6 font-medium">#{order.order_id ?? order.id}</TableCell>
-                                                        <TableCell>{order.customer?.name || 'Unknown customer'}</TableCell>
+                                                        <TableCell>
+                                                            <p className="font-medium">{order.customer?.name || 'Unknown customer'}</p>
+                                                            <p className="text-muted-foreground text-xs">
+                                                                {order.customer?.phone || 'Contact not recorded'}
+                                                            </p>
+                                                            <p className="text-muted-foreground line-clamp-2 max-w-xs text-xs">
+                                                                {order.delivery?.delivery_address ||
+                                                                    order.customer?.address ||
+                                                                    'Address not recorded'}
+                                                            </p>
+                                                        </TableCell>
                                                         <TableCell>
                                                             <Badge variant="outline" className={statusClass}>
                                                                 {status}
-                                                            </Badge>
-                                                        </TableCell>
-                                                        <TableCell>
-                                                            <Badge
-                                                                variant="outline"
-                                                                className={
-                                                                    paymentStatusStyles[order.payment_status?.toLowerCase() ?? 'unpaid'] ??
-                                                                    'border-muted bg-muted text-muted-foreground'
-                                                                }
-                                                            >
-                                                                {order.payment_status ?? 'Unpaid'}
                                                             </Badge>
                                                         </TableCell>
                                                         <TableCell>
@@ -232,11 +223,7 @@ export default function Index({ orders, summary }: IndexProps) {
                                                                 >
                                                                     <Eye aria-hidden="true" />
                                                                 </Button>
-                                                                <Button
-                                                                    asChild
-                                                                    variant="ghost"
-                                                                    size="icon"
-                                                                >
+                                                                <Button asChild variant="ghost" size="icon">
                                                                     <Link
                                                                         href={`/orders/${order.id}/edit`}
                                                                         aria-label={`Edit order #${order.order_id ?? order.id}`}
@@ -268,7 +255,9 @@ export default function Index({ orders, summary }: IndexProps) {
                                     <div className="flex items-center justify-between border-t px-5 py-4 sm:px-6">
                                         <Button asChild variant="outline" size="sm" disabled={!orders.prev_page_url}>
                                             {orders.prev_page_url ? (
-                                                <Link href={orders.prev_page_url} preserveScroll>Previous</Link>
+                                                <Link href={orders.prev_page_url} preserveScroll>
+                                                    Previous
+                                                </Link>
                                             ) : (
                                                 <span>Previous</span>
                                             )}
@@ -278,7 +267,9 @@ export default function Index({ orders, summary }: IndexProps) {
                                         </span>
                                         <Button asChild variant="outline" size="sm" disabled={!orders.next_page_url}>
                                             {orders.next_page_url ? (
-                                                <Link href={orders.next_page_url} preserveScroll>Next</Link>
+                                                <Link href={orders.next_page_url} preserveScroll>
+                                                    Next
+                                                </Link>
                                             ) : (
                                                 <span>Next</span>
                                             )}
@@ -317,9 +308,7 @@ export default function Index({ orders, summary }: IndexProps) {
                             <div>
                                 <p className="text-muted-foreground text-sm">Delivery status</p>
                                 <p className="font-medium">
-                                    {viewingOrder.delivery?.delivery_status
-                                        ? formatStatus(viewingOrder.delivery.delivery_status)
-                                        : 'Not scheduled'}
+                                    {viewingOrder.delivery?.delivery_status ? formatStatus(viewingOrder.delivery.delivery_status) : 'Not scheduled'}
                                 </p>
                             </div>
                             <div>
