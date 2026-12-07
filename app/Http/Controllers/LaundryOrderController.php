@@ -64,15 +64,22 @@ class LaundryOrderController extends Controller
         ]);
     }
 
-    public function edit(LaundryOrder $order)
+    public function updateForm(LaundryOrder $order)
     {
-        return Inertia::render('laundry/Edit', [
+        return Inertia::render('laundry/Update', [
             'order' => $order->load(['customer', 'delivery', 'orderDetails.serviceType']),
             'serviceTypes' => ServiceType::query()
                 ->orderBy('name')
                 ->get(['id', 'name', 'price_per_kg']),
             'minPickupDate' => now()->startOfYear()->toDateString(),
             'maxPickupDate' => now()->endOfYear()->toDateString(),
+        ]);
+    }
+
+    public function confirmDelete(LaundryOrder $order)
+    {
+        return Inertia::render('laundry/Delete', [
+            'order' => $order->load(['customer', 'delivery']),
         ]);
     }
 

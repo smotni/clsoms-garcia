@@ -152,7 +152,9 @@ class DomainService
             return $order->delivery()->create([
                 'delivery_date' => $deliveryDate,
                 'delivery_status' => 'scheduled',
-                'delivery_address' => $order->customer?->address,
+                'delivery_address' => $this->sanitizeString(
+                    $data['delivery_address'] ?? $order->customer?->address,
+                ),
             ]);
         });
     }
@@ -169,6 +171,9 @@ class DomainService
                     && !in_array($delivery->delivery_status, ['delivered', 'cancelled'], true)) {
                     $payload['delivery_status'] = 'rescheduled';
                 }
+            }
+            if (array_key_exists('delivery_address', $data)) {
+                $payload['delivery_address'] = $this->sanitizeString($data['delivery_address']);
             }
             if (array_key_exists('delivery_status', $data)) {
                 $payload['delivery_status'] = $data['delivery_status'];
@@ -200,6 +205,13 @@ class DomainService
             }
 
             return $delivery->fresh();
+        });
+    }
+
+    public function deleteDelivery(int $deliveryId): void
+    {
+        DB::transaction(function () use ($deliveryId): void {
+            Delivery::findOrFail($deliveryId)->delete();
         });
     }
 }

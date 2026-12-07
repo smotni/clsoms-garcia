@@ -122,7 +122,7 @@ class LaundryOrderTest extends TestCase
         $this->get("/orders/{$order->id}/edit")
             ->assertOk()
             ->assertInertia(fn ($page) => $page
-                ->component('laundry/Edit')
+                ->component('laundry/Update')
                 ->where('order.customer.name', 'Test Customer')
                 ->where('minPickupDate', now()->startOfYear()->toDateString())
                 ->where('maxPickupDate', now()->endOfYear()->toDateString())
@@ -674,5 +674,27 @@ class LaundryOrderTest extends TestCase
 
         $this->get('/login')->assertOk();
         $this->get('/register')->assertOk();
+    }
+
+    public function test_laundry_create_update_and_delete_pages_are_separate(): void
+    {
+        $customer = Customer::create([
+            'name' => 'Separate Page Customer',
+            'phone' => '9987654320',
+            'address' => '10 Example Street',
+        ]);
+        $order = LaundryOrder::create([
+            'customer_id' => $customer->id,
+            'status' => 'pending',
+            'pickup_date' => now()->addDay()->toDateString(),
+            'total_amount' => 100,
+        ]);
+
+        $this->get('/create-order')
+            ->assertInertia(fn ($page) => $page->component('laundry/Create'));
+        $this->get("/orders/{$order->id}/update")
+            ->assertInertia(fn ($page) => $page->component('laundry/Update'));
+        $this->get("/orders/{$order->id}/delete")
+            ->assertInertia(fn ($page) => $page->component('laundry/Delete'));
     }
 }

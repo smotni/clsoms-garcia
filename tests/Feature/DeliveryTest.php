@@ -314,4 +314,111 @@ class DeliveryTest extends TestCase
             'payment_status' => 'Refunded',
         ]);
     }
+
+    public function test_delivery_can_be_scheduled_for_an_order_without_a_delivery(): void
+    {
+        $customer = Customer::create([
+            'name' => 'Schedule Customer',
+            'phone' => '9987654326',
+            'address' => '12 Customer Street, Cebu City',
+        ]);
+        $pickupDate = now()->addDay()->toDateString();
+        $order = LaundryOrder::create([
+            'customer_id' => $customer->id,
+            'status' => 'pending',
+            'pickup_date' => $pickupDate,
+            'total_amount' => 300,
+        ]);
+
+        $this->get('/deliveries/create')
+            ->assertInertia(fn ($page) => $page
+                ->component('deliveries/Create')
+                ->where('orders.0.id', $order->id)
+                ->where('orders.0.customer.name', 'Schedule Customer'));
+
+        $this->from('/deliveries')->post('/deliveries', [
+            'laundry_order_id' => $order->id,
+        ])->assertRedirect('/deliveries')
+            ->assertSessionHas('success');
+
+        $this->assertDatabaseHas('deliveries', [
+            'laundry_order_id' => $order->id,
+            'delivery_date' => \Carbon\Carbon::parse($pickupDate)->addDays(2)->startOfDay()->toDateTimeString(),
+            'delivery_status' => 'scheduled',
+            'delivery_address' => '12 Customer Street, Cebu City',
+        ]);
+
+        $this->get('/deliveries/create')
+            ->assertInertia(fn ($page) => $page->where('orders', []));
+    }
+
+    public function test_delivery_can_be_updated_and_deleted_without_deleting_its_order(): void
+    {
+        $customer = Customer::create([
+            'name' => 'Edit Delivery Customer',
+            'phone' => '9987654328',
+            'address' => 'Original delivery address',
+        ]);
+        $order = LaundryOrder::create([
+            'customer_id' => $customer->id,
+            'status' => 'pending',
+            'pickup_date' => now()->addDay()->toDateString(),
+            'total_amount' => 300,
+        ]);
+        $delivery = Delivery::create([
+            'laundry_order_id' => $order->id,
+            'delivery_date' => now()->addDays(2)->toDateString(),
+            'delivery_status' => 'scheduled',
+            'delivery_address' => 'Original delivery address',
+        ]);
+        $newDate = now()->addDays(4)->toDateString();
+
+        $this->from('/deliveries')->patch("/deliveries/{$delivery->id}", [
+            'delivery_date' => $newDate,
+            'delivery_status' => 'in_transit',
+            'delivery_address' => 'Updated delivery address',
+        ])->assertRedirect('/deliveries');
+
+        $this->assertDatabaseHas('deliveries', [
+            'id' => $delivery->id,
+            'delivery_date' => \Carbon\Carbon::parse($newDate)->startOfDay()->toDateTimeString(),
+            'delivery_status' => 'in_transit',
+            'delivery_address' => 'Updated delivery address',
+        ]);
+
+        $this->from('/deliveries')->delete("/deliveries/{$delivery->id}")
+            ->assertRedirect('/deliveries')
+            ->assertSessionHas('success');
+
+        $this->assertDatabaseMissing('deliveries', ['id' => $delivery->id]);
+        $this->assertDatabaseHas('laundry_orders', ['id' => $order->id]);
+    }
+
+    public function test_delivery_create_update_and_delete_pages_are_separate(): void
+    {
+        $customer = Customer::create([
+            'name' => 'Separate Page Customer',
+            'phone' => '9987654323',
+            'address' => '10 Example Street',
+        ]);
+        $order = LaundryOrder::create([
+            'customer_id' => $customer->id,
+            'status' => 'pending',
+            'pickup_date' => now()->addDay()->toDateString(),
+            'total_amount' => 100,
+        ]);
+        $delivery = Delivery::create([
+            'laundry_order_id' => $order->id,
+            'delivery_date' => now()->addDays(2)->toDateString(),
+            'delivery_status' => 'scheduled',
+            'delivery_address' => '10 Example Street',
+        ]);
+
+        $this->get('/deliveries/create')
+            ->assertInertia(fn ($page) => $page->component('deliveries/Create'));
+        $this->get("/deliveries/{$delivery->id}/edit")
+            ->assertInertia(fn ($page) => $page->component('deliveries/Update'));
+        $this->get("/deliveries/{$delivery->id}/delete")
+            ->assertInertia(fn ($page) => $page->component('deliveries/Delete'));
+    }
 }

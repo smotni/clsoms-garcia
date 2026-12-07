@@ -16,11 +16,18 @@ Route::middleware(['auth'])->group(function () {
     Route::get('/customers/lookup', [LaundryOrderController::class, 'lookupCustomer'])->name('customers.lookup');
     Route::post('/orders', [LaundryOrderController::class, 'store'])->name('orders.store');
     Route::get('/orders-list', [LaundryOrderController::class, 'index'])->name('orders.index');
-    Route::get('/orders/{order}/edit', [LaundryOrderController::class, 'edit'])->name('orders.edit');
+    Route::get('/orders/{order}/edit', [LaundryOrderController::class, 'updateForm'])->name('orders.edit');
+    Route::get('/orders/{order}/update', [LaundryOrderController::class, 'updateForm'])->name('orders.update-form');
+    Route::get('/orders/{order}/delete', [LaundryOrderController::class, 'confirmDelete'])->name('orders.delete-confirm');
     Route::patch('/orders/{order}', [LaundryOrderController::class, 'updatePage'])->name('orders.update');
     Route::delete('/orders/{order}', [LaundryOrderController::class, 'destroy'])->name('orders.destroy');
     Route::get('/deliveries', [DeliveryController::class, 'indexPage'])->name('deliveries.index');
+    Route::get('/deliveries/create', [DeliveryController::class, 'createPage'])->name('deliveries.create-page');
+    Route::get('/deliveries/{delivery}/edit', [DeliveryController::class, 'updateForm'])->name('deliveries.edit');
+    Route::get('/deliveries/{delivery}/delete', [DeliveryController::class, 'confirmDelete'])->name('deliveries.delete-confirm');
+    Route::post('/deliveries', [DeliveryController::class, 'storePage'])->name('deliveries.store');
     Route::patch('/deliveries/{delivery}', [DeliveryController::class, 'updatePage'])->name('deliveries.update');
+    Route::delete('/deliveries/{delivery}', [DeliveryController::class, 'destroyPage'])->name('deliveries.destroy');
 
     Route::get('dashboard', function (DashboardSummaryService $summaryService) {
         return Inertia::render('dashboard', [

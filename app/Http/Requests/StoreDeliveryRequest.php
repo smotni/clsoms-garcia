@@ -16,6 +16,7 @@ class StoreDeliveryRequest extends FormRequest
         return [
             'laundry_order_id' => ['required', 'exists:laundry_orders,id', 'unique:deliveries,laundry_order_id'],
             'delivery_date' => ['nullable', 'date', 'after_or_equal:today'],
+            'delivery_address' => ['nullable', 'string', 'max:500'],
         ];
     }
 

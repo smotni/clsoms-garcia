@@ -3,12 +3,11 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import AppLayout from '@/layouts/app-layout';
 import { Head, Link, router } from '@inertiajs/react';
-import { CalendarClock, CheckCircle2, Eye, PackageCheck, Pencil, Search, Truck } from 'lucide-react';
+import { CalendarClock, CheckCircle2, Eye, PackageCheck, Pencil, Plus, Search, Trash2, Truck } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 
 type DeliveryStatus = 'scheduled' | 'in_transit' | 'delivered' | 'rescheduled' | 'cancelled';
@@ -92,30 +91,7 @@ function formatCurrency(value: string | number | null | undefined) {
     return new Intl.NumberFormat('en-PH', { style: 'currency', currency: 'PHP' }).format(Number.isFinite(amount) ? amount : 0);
 }
 
-function DeliveryRow({ delivery, onView, onEdit }: { delivery: Delivery; onView: () => void; onEdit: () => void }) {
-    const [deliveryStatus, setDeliveryStatus] = useState<DeliveryStatus>(delivery.delivery_status);
-    const [processing, setProcessing] = useState(false);
-    const [statusError, setStatusError] = useState<string | null>(null);
-
-    const saveStatus = (value: DeliveryStatus) => {
-        const previousStatus = deliveryStatus;
-        setDeliveryStatus(value);
-        setProcessing(true);
-        setStatusError(null);
-        router.patch(
-            `/deliveries/${delivery.id}`,
-            { delivery_status: value },
-            {
-                preserveScroll: true,
-                onError: (errors) => {
-                    setDeliveryStatus(previousStatus);
-                    setStatusError(errors.delivery_status ?? 'Unable to update delivery status.');
-                },
-                onFinish: () => setProcessing(false),
-            },
-        );
-    };
-
+function DeliveryRow({ delivery, onView }: { delivery: Delivery; onView: () => void }) {
     return (
         <TableRow>
             <TableCell className="pl-6 font-medium">#{delivery.laundry_order_id}</TableCell>
@@ -128,24 +104,9 @@ function DeliveryRow({ delivery, onView, onEdit }: { delivery: Delivery; onView:
             </TableCell>
             <TableCell>{formatDate(delivery.delivery_date)}</TableCell>
             <TableCell>
-                <div className="flex min-w-40 flex-col items-start gap-2">
-                    <Badge variant="outline" className={statusStyles[deliveryStatus]}>
-                        {formatStatus(deliveryStatus)}
-                    </Badge>
-                    <Select value={deliveryStatus} onValueChange={saveStatus} disabled={processing}>
-                        <SelectTrigger aria-label={`Update status for order #${delivery.laundry_order_id}`} className="h-8">
-                            <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                            {statuses.map((status) => (
-                                <SelectItem key={status} value={status}>
-                                    {formatStatus(status)}
-                                </SelectItem>
-                            ))}
-                        </SelectContent>
-                    </Select>
-                    {statusError && <p className="text-destructive text-xs">{statusError}</p>}
-                </div>
+                <Badge variant="outline" className={statusStyles[delivery.delivery_status]}>
+                    {formatStatus(delivery.delivery_status)}
+                </Badge>
             </TableCell>
             <TableCell className="pr-6">
                 <div className="flex justify-end gap-1">
@@ -158,8 +119,15 @@ function DeliveryRow({ delivery, onView, onEdit }: { delivery: Delivery; onView:
                     >
                         <Eye aria-hidden="true" />
                     </Button>
-                    <Button type="button" variant="ghost" size="icon" aria-label={`Reschedule order #${delivery.laundry_order_id}`} onClick={onEdit}>
-                        <Pencil aria-hidden="true" />
+                    <Button asChild variant="ghost" size="icon">
+                        <Link href={`/deliveries/${delivery.id}/edit`} aria-label={`Update delivery for order #${delivery.laundry_order_id}`}>
+                            <Pencil aria-hidden="true" />
+                        </Link>
+                    </Button>
+                    <Button asChild variant="ghost" size="icon" className="text-destructive hover:text-destructive">
+                        <Link href={`/deliveries/${delivery.id}/delete`} aria-label={`Delete delivery for order #${delivery.laundry_order_id}`}>
+                            <Trash2 aria-hidden="true" />
+                        </Link>
                     </Button>
                 </div>
             </TableCell>
@@ -171,38 +139,10 @@ export default function Index({ deliveries, summary, filters }: DeliveriesProps)
     const [search, setSearch] = useState(filters.search);
     const [statusFilter, setStatusFilter] = useState(filters.status || 'all');
     const [viewingDelivery, setViewingDelivery] = useState<Delivery | null>(null);
-    const [editingDelivery, setEditingDelivery] = useState<Delivery | null>(null);
-    const [deliveryDate, setDeliveryDate] = useState('');
-    const [dateError, setDateError] = useState<string | null>(null);
-    const [savingDate, setSavingDate] = useState(false);
 
     const applyFilters = (event?: FormEvent<HTMLFormElement>, status = statusFilter) => {
         event?.preventDefault();
         router.get('/deliveries', { search, status: status === 'all' ? '' : status }, { preserveState: true, preserveScroll: true, replace: true });
-    };
-
-    const openEditor = (delivery: Delivery) => {
-        setEditingDelivery(delivery);
-        setDeliveryDate(delivery.delivery_date?.slice(0, 10) ?? '');
-        setDateError(null);
-    };
-
-    const saveDate = (event: FormEvent<HTMLFormElement>) => {
-        event.preventDefault();
-        if (!editingDelivery) return;
-
-        setSavingDate(true);
-        setDateError(null);
-        router.patch(
-            `/deliveries/${editingDelivery.id}`,
-            { delivery_date: deliveryDate },
-            {
-                preserveScroll: true,
-                onSuccess: () => setEditingDelivery(null),
-                onError: (errors) => setDateError(errors.delivery_date ?? 'Unable to update the delivery date.'),
-                onFinish: () => setSavingDate(false),
-            },
-        );
     };
 
     const summaryCards = [
@@ -221,10 +161,18 @@ export default function Index({ deliveries, summary, filters }: DeliveriesProps)
         >
             <Head title="Deliveries" />
             <main className="flex flex-1 flex-col gap-6 p-4 md:p-8">
-                <div className="space-y-1">
-                    <p className="text-primary text-sm font-medium">DELIVERY MANAGEMENT</p>
-                    <h1 className="text-3xl font-semibold tracking-tight">Deliveries</h1>
-                    <p className="text-muted-foreground text-sm">Track, reschedule, and update laundry deliveries.</p>
+                <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+                    <div className="space-y-1">
+                        <p className="text-primary text-sm font-medium">DELIVERY MANAGEMENT</p>
+                        <h1 className="text-3xl font-semibold tracking-tight">Deliveries</h1>
+                        <p className="text-muted-foreground text-sm">Track, schedule, and update laundry deliveries.</p>
+                    </div>
+                    <Button asChild>
+                        <Link href="/deliveries/create">
+                            <Plus aria-hidden="true" />
+                            Schedule delivery
+                        </Link>
+                    </Button>
                 </div>
 
                 <section aria-label="Delivery summary" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -296,7 +244,7 @@ export default function Index({ deliveries, summary, filters }: DeliveriesProps)
                                 </div>
                                 <h2 className="text-base font-semibold">No deliveries found</h2>
                                 <p className="text-muted-foreground mt-1 max-w-sm text-sm">
-                                    Deliveries are created automatically with new laundry orders. Try changing your search or status filter.
+                                    Deliveries are created automatically with new laundry orders. You can also schedule one for an existing order.
                                 </p>
                             </div>
                         ) : (
@@ -314,12 +262,7 @@ export default function Index({ deliveries, summary, filters }: DeliveriesProps)
                                         </TableHeader>
                                         <TableBody>
                                             {deliveries.data.map((delivery) => (
-                                                <DeliveryRow
-                                                    key={delivery.id}
-                                                    delivery={delivery}
-                                                    onView={() => setViewingDelivery(delivery)}
-                                                    onEdit={() => openEditor(delivery)}
-                                                />
+                                                <DeliveryRow key={delivery.id} delivery={delivery} onView={() => setViewingDelivery(delivery)} />
                                             ))}
                                         </TableBody>
                                     </Table>
@@ -420,42 +363,6 @@ export default function Index({ deliveries, summary, filters }: DeliveriesProps)
                             </div>
                         )}
                         <p className="text-muted-foreground border-t pt-3 text-xs">Last updated {formatDateTime(viewingDelivery.updated_at)}</p>
-                    </DialogContent>
-                )}
-            </Dialog>
-
-            <Dialog open={editingDelivery !== null} onOpenChange={(open) => !open && setEditingDelivery(null)}>
-                {editingDelivery && (
-                    <DialogContent>
-                        <DialogHeader>
-                            <DialogTitle>Reschedule order #{editingDelivery.laundry_order_id}</DialogTitle>
-                            <DialogDescription>
-                                A changed date marks scheduled deliveries as Rescheduled; delivered or cancelled statuses are retained.
-                            </DialogDescription>
-                        </DialogHeader>
-                        <form onSubmit={saveDate} className="space-y-4">
-                            <div className="space-y-2">
-                                <Label htmlFor="delivery_date">Delivery date</Label>
-                                <Input
-                                    id="delivery_date"
-                                    type="date"
-                                    min={new Date().toISOString().slice(0, 10)}
-                                    value={deliveryDate}
-                                    onChange={(event) => setDeliveryDate(event.target.value)}
-                                    aria-invalid={Boolean(dateError)}
-                                    required
-                                />
-                                {dateError && <p className="text-destructive text-sm">{dateError}</p>}
-                            </div>
-                            <div className="flex justify-end gap-2">
-                                <Button type="button" variant="outline" onClick={() => setEditingDelivery(null)}>
-                                    Cancel
-                                </Button>
-                                <Button type="submit" disabled={savingDate}>
-                                    {savingDate ? 'Saving…' : 'Save new date'}
-                                </Button>
-                            </div>
-                        </form>
                     </DialogContent>
                 )}
             </Dialog>

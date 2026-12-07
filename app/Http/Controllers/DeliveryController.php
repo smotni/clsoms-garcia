@@ -19,6 +19,11 @@ class DeliveryController extends Controller
 
     public function indexPage(Request $request): Response
     {
+        return $this->renderIndexPage($request, 'deliveries/Index');
+    }
+
+    private function renderIndexPage(Request $request, string $component): Response
+    {
         $filters = $request->validate([
             'search' => ['nullable', 'string', 'max:100'],
             'status' => ['nullable', 'in:scheduled,in_transit,delivered,rescheduled,cancelled'],
@@ -58,7 +63,7 @@ class DeliveryController extends Controller
             'delivered' => (clone $summaryQuery)->where('delivery_status', 'delivered')->count(),
         ];
 
-        return Inertia::render('deliveries/Index', [
+        return Inertia::render($component, [
             'deliveries' => $deliveries,
             'summary' => $summary,
             'filters' => [
@@ -70,9 +75,50 @@ class DeliveryController extends Controller
 
     public function updatePage(UpdateDeliveryRequest $request, Delivery $delivery): RedirectResponse
     {
-        $this->service->updateDelivery($delivery->id, $request->validated());
+        $this->service->updateDelivery((int) $delivery->getKey(), $request->validated());
 
-        return redirect()->back()->with('success', 'Delivery updated successfully!');
+        return redirect()->route('deliveries.index')->with('success', 'Delivery updated successfully!');
+    }
+
+    public function createPage(): Response
+    {
+        return Inertia::render('deliveries/Create', [
+            'orders' => LaundryOrder::doesntHave('delivery')
+                ->whereNotNull('pickup_date')
+                ->with('customer')
+                ->orderByDesc('pickup_date')
+                ->get(['id', 'customer_id', 'pickup_date']),
+            'today' => now()->toDateString(),
+        ]);
+    }
+
+    public function updateForm(Delivery $delivery): Response
+    {
+        return Inertia::render('deliveries/Update', [
+            'delivery' => $delivery->load(['order.customer']),
+            'today' => now()->toDateString(),
+        ]);
+    }
+
+    public function confirmDelete(Delivery $delivery): Response
+    {
+        return Inertia::render('deliveries/Delete', [
+            'delivery' => $delivery->load(['order.customer']),
+        ]);
+    }
+
+    public function storePage(StoreDeliveryRequest $request): RedirectResponse
+    {
+        $this->service->createDelivery($request->validated());
+
+        return redirect()->route('deliveries.index')->with('success', 'Delivery scheduled successfully!');
+    }
+
+    public function destroyPage(Delivery $delivery): RedirectResponse
+    {
+        $this->service->deleteDelivery((int) $delivery->getKey());
+
+        return redirect()->route('deliveries.index')->with('success', 'Delivery deleted successfully!');
     }
 
     public function index(): JsonResponse

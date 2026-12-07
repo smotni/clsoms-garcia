@@ -44,7 +44,7 @@ interface EditProps {
     maxPickupDate: string;
 }
 
-export default function Edit({ order, serviceTypes, minPickupDate, maxPickupDate }: EditProps) {
+export default function Update({ order, serviceTypes, minPickupDate, maxPickupDate }: EditProps) {
     const savedPickupDate = order.pickup_date?.slice(0, 10) ?? '';
     const pickupDateInCurrentYear = savedPickupDate >= minPickupDate && savedPickupDate <= maxPickupDate ? savedPickupDate : '';
     const { data, setData, patch, processing, errors } = useForm({
@@ -77,16 +77,16 @@ export default function Edit({ order, serviceTypes, minPickupDate, maxPickupDate
             breadcrumbs={[
                 { title: 'Dashboard', href: '/dashboard' },
                 { title: 'Orders List', href: '/orders-list' },
-                { title: `Edit order #${order.order_id ?? order.id}`, href: `/orders/${order.id}/edit` },
+                { title: `Update order #${order.order_id ?? order.id}`, href: `/orders/${order.id}/update` },
             ]}
         >
-            <Head title={`Edit Order #${order.order_id ?? order.id}`} />
+            <Head title={`Update Order #${order.order_id ?? order.id}`} />
 
             <main className="flex flex-1 flex-col gap-6 p-4 md:p-8">
                 <div className="flex items-center justify-between gap-4">
                     <div className="space-y-1">
                         <p className="text-primary text-sm font-medium">ORDER MANAGEMENT</p>
-                        <h1 className="text-3xl font-semibold tracking-tight">Edit order #{order.order_id ?? order.id}</h1>
+                        <h1 className="text-3xl font-semibold tracking-tight">Update order #{order.order_id ?? order.id}</h1>
                         <p className="text-muted-foreground text-sm">Update the customer and order information.</p>
                     </div>
                     <Button asChild variant="outline">
@@ -197,7 +197,9 @@ export default function Edit({ order, serviceTypes, minPickupDate, maxPickupDate
                             <section className="space-y-4 border-t pt-6">
                                 <div>
                                     <h2 className="text-sm font-semibold">Service items</h2>
-                                    <p className="text-muted-foreground mt-1 text-sm">The order total is recalculated from the selected services and weights.</p>
+                                    <p className="text-muted-foreground mt-1 text-sm">
+                                        The order total is recalculated from the selected services and weights.
+                                    </p>
                                 </div>
                                 {data.items.map((item, index) => {
                                     const serviceTypeId = `service_type_${index}`;
@@ -213,14 +215,15 @@ export default function Edit({ order, serviceTypes, minPickupDate, maxPickupDate
                                                         setData(
                                                             'items',
                                                             data.items.map((currentItem, currentIndex) =>
-                                                                currentIndex === index
-                                                                    ? { ...currentItem, service_type_id: value }
-                                                                    : currentItem,
+                                                                currentIndex === index ? { ...currentItem, service_type_id: value } : currentItem,
                                                             ),
                                                         )
                                                     }
                                                 >
-                                                    <SelectTrigger id={serviceTypeId} aria-invalid={Boolean(getNestedError(`items.${index}.service_type_id`))}>
+                                                    <SelectTrigger
+                                                        id={serviceTypeId}
+                                                        aria-invalid={Boolean(getNestedError(`items.${index}.service_type_id`))}
+                                                    >
                                                         <SelectValue placeholder="Select a service" />
                                                     </SelectTrigger>
                                                     <SelectContent>
@@ -268,7 +271,12 @@ export default function Edit({ order, serviceTypes, minPickupDate, maxPickupDate
                                                     size="sm"
                                                     aria-label={`Remove service item ${index + 1}`}
                                                     disabled={data.items.length === 1}
-                                                    onClick={() => setData('items', data.items.filter((_, itemIndex) => itemIndex !== index))}
+                                                    onClick={() =>
+                                                        setData(
+                                                            'items',
+                                                            data.items.filter((_, itemIndex) => itemIndex !== index),
+                                                        )
+                                                    }
                                                 >
                                                     <Trash2 aria-hidden="true" />
                                                     Remove
@@ -284,10 +292,7 @@ export default function Edit({ order, serviceTypes, minPickupDate, maxPickupDate
                                     size="sm"
                                     disabled={serviceTypes.length === 0}
                                     onClick={() =>
-                                        setData('items', [
-                                            ...data.items,
-                                            { service_type_id: serviceTypes[0]?.id.toString() ?? '', weight_kg: '' },
-                                        ])
+                                        setData('items', [...data.items, { service_type_id: serviceTypes[0]?.id.toString() ?? '', weight_kg: '' }])
                                     }
                                 >
                                     <Plus aria-hidden="true" />

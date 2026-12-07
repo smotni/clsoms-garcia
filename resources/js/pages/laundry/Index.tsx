@@ -5,7 +5,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import AppLayout from '@/layouts/app-layout';
-import { Head, Link, router } from '@inertiajs/react';
+import { Head, Link } from '@inertiajs/react';
 import { Archive, ClipboardList, Eye, Pencil, Plus } from 'lucide-react';
 import { useState } from 'react';
 
@@ -85,13 +85,6 @@ function formatStatus(status: string) {
 
 export default function Index({ orders, summary }: IndexProps) {
     const [viewingOrder, setViewingOrder] = useState<Order | null>(null);
-
-    const archiveOrder = (order: Order) => {
-        const orderNumber = order.order_id ?? order.id;
-        if (window.confirm(`Archive order #${orderNumber}? It will be hidden from the active order and delivery lists.`)) {
-            router.delete(`/orders/${order.id}`, { preserveScroll: true });
-        }
-    };
 
     return (
         <AppLayout
@@ -220,23 +213,26 @@ export default function Index({ orders, summary }: IndexProps) {
                                                                 </Button>
                                                                 <Button asChild variant="ghost" size="icon">
                                                                     <Link
-                                                                        href={`/orders/${order.id}/edit`}
-                                                                        aria-label={`Edit order #${order.order_id ?? order.id}`}
-                                                                        title="Edit order"
+                                                                        href={`/orders/${order.id}/update`}
+                                                                        aria-label={`Update order #${order.order_id ?? order.id}`}
+                                                                        title="Update order"
                                                                     >
                                                                         <Pencil aria-hidden="true" />
                                                                     </Link>
                                                                 </Button>
                                                                 <Button
-                                                                    type="button"
+                                                                    asChild
                                                                     variant="ghost"
                                                                     size="icon"
                                                                     className="text-destructive hover:text-destructive"
-                                                                    aria-label={`Archive order #${order.order_id ?? order.id}`}
-                                                                    title="Archive order"
-                                                                    onClick={() => archiveOrder(order)}
                                                                 >
-                                                                    <Archive aria-hidden="true" />
+                                                                    <Link
+                                                                        href={`/orders/${order.id}/delete`}
+                                                                        aria-label={`Delete order #${order.order_id ?? order.id}`}
+                                                                        title="Delete order"
+                                                                    >
+                                                                        <Archive aria-hidden="true" />
+                                                                    </Link>
                                                                 </Button>
                                                             </div>
                                                         </TableCell>
