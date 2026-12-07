@@ -40,14 +40,18 @@ interface Order {
 interface EditProps {
     order: Order;
     serviceTypes: ServiceType[];
+    minPickupDate: string;
+    maxPickupDate: string;
 }
 
-export default function Edit({ order, serviceTypes }: EditProps) {
+export default function Edit({ order, serviceTypes, minPickupDate, maxPickupDate }: EditProps) {
+    const savedPickupDate = order.pickup_date?.slice(0, 10) ?? '';
+    const pickupDateInCurrentYear = savedPickupDate >= minPickupDate && savedPickupDate <= maxPickupDate ? savedPickupDate : '';
     const { data, setData, patch, processing, errors } = useForm({
         customer_name: order.customer?.name ?? '',
         contact_number: order.customer?.phone ?? '',
         address: order.delivery?.delivery_address ?? order.customer?.address ?? '',
-        pickup_date: order.pickup_date?.slice(0, 10) ?? '',
+        pickup_date: pickupDateInCurrentYear,
         status: order.status,
         payment_status: order.payment_status ?? 'Unpaid',
         items: order.order_details.map((item) => ({
@@ -143,11 +147,18 @@ export default function Edit({ order, serviceTypes }: EditProps) {
                                     <Input
                                         id="pickup_date"
                                         type="date"
+                                        min={minPickupDate}
+                                        max={maxPickupDate}
                                         value={data.pickup_date}
-                                        onChange={(event) => setData('pickup_date', event.target.value)}
+                                        onChange={(event) => {
+                                            const value = event.target.value;
+                                            if (value && (value < minPickupDate || value > maxPickupDate)) return;
+                                            setData('pickup_date', value);
+                                        }}
                                         aria-invalid={Boolean(errors.pickup_date)}
                                         required
                                     />
+                                    <p className="text-muted-foreground text-xs">Pickup dates must be within {minPickupDate.slice(0, 4)}.</p>
                                     {errors.pickup_date && <p className="text-destructive text-sm">{errors.pickup_date}</p>}
                                 </div>
                                 <div className="space-y-2">

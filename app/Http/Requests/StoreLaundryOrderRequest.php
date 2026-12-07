@@ -28,7 +28,7 @@ class StoreLaundryOrderRequest extends FormRequest
             
             'contact_number'    => ['required', 'string', 'regex:/^[+0-9() .-]{10,20}$/'],
             'address'           => ['required', 'string', 'max:500'],
-            'pickup_date'       => ['required', 'date', 'after_or_equal:today'],
+            'pickup_date'       => ['required', 'date', 'after_or_equal:today', 'before_or_equal:'.now()->endOfYear()->toDateString()],
             'payment_status'    => ['nullable', 'in:Unpaid,Paid'],
             'express_service'   => ['nullable', 'boolean'],
 
@@ -73,6 +73,7 @@ class StoreLaundryOrderRequest extends FormRequest
             'address.required'           => "Enter the customer's complete address.",
             'address.max'                => 'The address may not be greater than 500 characters.',
             'pickup_date.after_or_equal' => 'Pickup date cannot be in the past.',
+            'pickup_date.before_or_equal' => 'Pickup date must be within the current calendar year.',
             'items.required'             => 'At least one service item is required.',
             'items.*.weight_kg.min'      => 'Weight must be greater than 0.',
             

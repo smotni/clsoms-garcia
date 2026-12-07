@@ -20,6 +20,7 @@ interface CreateProps {
     serviceTypes: ServiceType[];
     expressFee: number;
     today: string;
+    maxPickupDate: string;
 }
 
 const defaultExpressService: boolean = false;
@@ -31,7 +32,7 @@ function normalizePhone(phone: string) {
     return digits;
 }
 
-export default function Create({ serviceTypes, expressFee, today }: CreateProps) {
+export default function Create({ serviceTypes, expressFee, today, maxPickupDate }: CreateProps) {
     const [submitted, setSubmitted] = useState(false);
     const [customerLookupMessage, setCustomerLookupMessage] = useState<string | null>(null);
     const [lookingUpCustomer, setLookingUpCustomer] = useState(false);
@@ -234,6 +235,7 @@ export default function Create({ serviceTypes, expressFee, today }: CreateProps)
                                                 id="pickup_date"
                                                 type="date"
                                                 min={today}
+                                                max={maxPickupDate}
                                                 value={data.pickup_date}
                                                 aria-invalid={Boolean(errors.pickup_date)}
                                                 onChange={(event) => {

@@ -23,7 +23,12 @@ class EditLaundryOrderRequest extends FormRequest
             'customer_name' => ['required', 'string', 'max:100', 'regex:/^[a-zA-Z\s\.\-]+$/'],
             'contact_number' => ['required', 'string', 'regex:/^[+0-9() .-]{10,20}$/'],
             'address' => ['required', 'string', 'max:500'],
-            'pickup_date' => ['required', 'date'],
+            'pickup_date' => [
+                'required',
+                'date',
+                'after_or_equal:'.now()->startOfYear()->toDateString(),
+                'before_or_equal:'.now()->endOfYear()->toDateString(),
+            ],
             'status' => ['required', 'in:pending,processing,ready,completed,cancelled'],
             'payment_status' => ['required', 'in:Unpaid,Paid,Refunded'],
             'items' => ['required', 'array', 'min:1'],
@@ -60,6 +65,8 @@ class EditLaundryOrderRequest extends FormRequest
             'contact_number.regex' => 'Enter a valid contact number using 10–11 digits.',
             'address.required' => "Enter the customer's complete address.",
             'address.max' => 'The address may not be greater than 500 characters.',
+            'pickup_date.after_or_equal' => 'Pickup date must be within the current calendar year.',
+            'pickup_date.before_or_equal' => 'Pickup date must be within the current calendar year.',
         ];
     }
 }

@@ -48,7 +48,8 @@ class LaundryOrderTest extends TestCase
                 ->has('serviceTypes', 2)
                 ->where('serviceTypes.0.name', 'Dry Clean')
                 ->where('serviceTypes.1.name', 'Wash')
-                ->where('today', now()->toDateString()));
+                ->where('today', now()->toDateString())
+                ->where('maxPickupDate', now()->endOfYear()->toDateString()));
     }
 
     public function test_new_orders_reject_service_types_outside_wash_and_dry_clean(): void
@@ -123,6 +124,8 @@ class LaundryOrderTest extends TestCase
             ->assertInertia(fn ($page) => $page
                 ->component('laundry/Edit')
                 ->where('order.customer.name', 'Test Customer')
+                ->where('minPickupDate', now()->startOfYear()->toDateString())
+                ->where('maxPickupDate', now()->endOfYear()->toDateString())
                 ->where('order.delivery.delivery_address', 'Original delivery location'));
 
         $pickupDate = now()->addDays(5)->toDateString();
@@ -394,6 +397,110 @@ class LaundryOrderTest extends TestCase
             ->assertSessionHasErrors('pickup_date');
 
         $this->assertDatabaseCount('laundry_orders', 0);
+    }
+
+    public function test_future_year_pickup_dates_are_rejected_when_creating_orders(): void
+    {
+        $service = ServiceType::create([
+            'name' => 'Wash',
+            'price_per_kg' => 50,
+        ]);
+
+        $this->from('/create-order')->post('/orders', [
+            'customer_name' => 'Test Customer',
+            'contact_number' => '09936063268',
+            'address' => '1 Example Street, Barangay Uno, City, Province',
+            'pickup_date' => now()->addYear()->startOfYear()->toDateString(),
+            'items' => [
+                [
+                    'service_type_id' => (string) $service->id,
+                    'weight_kg' => '1',
+                ],
+            ],
+        ])->assertRedirect('/create-order')
+            ->assertSessionHasErrors('pickup_date');
+
+        $this->assertDatabaseCount('laundry_orders', 0);
+    }
+
+    public function test_future_year_pickup_dates_are_rejected_when_editing_orders(): void
+    {
+        $service = ServiceType::create([
+            'name' => 'Wash',
+            'price_per_kg' => 50,
+        ]);
+        $customer = Customer::create([
+            'name' => 'Test Customer',
+            'phone' => '9987654321',
+            'address' => 'N/A',
+        ]);
+        $order = LaundryOrder::create([
+            'customer_id' => $customer->id,
+            'status' => 'pending',
+            'pickup_date' => now()->addDay()->toDateString(),
+            'total_amount' => 50,
+        ]);
+
+        $this->from("/orders/{$order->id}/edit")->patch("/orders/{$order->id}", [
+            'customer_name' => 'Test Customer',
+            'contact_number' => '9987654321',
+            'address' => '1 Example Street, Barangay Uno, City, Province',
+            'pickup_date' => now()->addYear()->startOfYear()->toDateString(),
+            'status' => 'pending',
+            'payment_status' => 'Unpaid',
+            'items' => [
+                [
+                    'service_type_id' => (string) $service->id,
+                    'weight_kg' => '1',
+                ],
+            ],
+        ])->assertRedirect("/orders/{$order->id}/edit")
+            ->assertSessionHasErrors('pickup_date');
+
+        $this->assertDatabaseHas('laundry_orders', [
+            'id' => $order->id,
+            'pickup_date' => Carbon::parse(now()->addDay()->toDateString())->startOfDay()->toDateTimeString(),
+        ]);
+    }
+
+    public function test_previous_year_pickup_dates_are_rejected_when_editing_orders(): void
+    {
+        $service = ServiceType::create([
+            'name' => 'Wash',
+            'price_per_kg' => 50,
+        ]);
+        $customer = Customer::create([
+            'name' => 'Test Customer',
+            'phone' => '9987654321',
+            'address' => 'N/A',
+        ]);
+        $order = LaundryOrder::create([
+            'customer_id' => $customer->id,
+            'status' => 'pending',
+            'pickup_date' => now()->addDay()->toDateString(),
+            'total_amount' => 50,
+        ]);
+
+        $this->from("/orders/{$order->id}/edit")->patch("/orders/{$order->id}", [
+            'customer_name' => 'Test Customer',
+            'contact_number' => '9987654321',
+            'address' => '1 Example Street, Barangay Uno, City, Province',
+            'pickup_date' => now()->startOfYear()->subDay()->toDateString(),
+            'status' => 'pending',
+            'payment_status' => 'Unpaid',
+            'items' => [
+                [
+                    'service_type_id' => (string) $service->id,
+                    'weight_kg' => '1',
+                ],
+            ],
+        ])->assertRedirect("/orders/{$order->id}/edit")
+            ->assertSessionHasErrors('pickup_date');
+
+        $this->assertDatabaseHas('laundry_orders', [
+            'id' => $order->id,
+            'pickup_date' => Carbon::parse(now()->addDay()->toDateString())->startOfDay()->toDateTimeString(),
+        ]);
     }
 
     public function test_order_submission_requires_a_non_empty_address(): void

@@ -29,6 +29,7 @@ class LaundryOrderController extends Controller
                 ->get(['id', 'name', 'price_per_kg']),
             'expressFee' => LaundryOrderService::EXPRESS_SERVICE_FEE,
             'today' => now()->toDateString(),
+            'maxPickupDate' => now()->endOfYear()->toDateString(),
         ]);
     }
 
@@ -70,6 +71,8 @@ class LaundryOrderController extends Controller
             'serviceTypes' => ServiceType::query()
                 ->orderBy('name')
                 ->get(['id', 'name', 'price_per_kg']),
+            'minPickupDate' => now()->startOfYear()->toDateString(),
+            'maxPickupDate' => now()->endOfYear()->toDateString(),
         ]);
     }
 
