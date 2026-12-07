@@ -1,13 +1,33 @@
 import { LaundrySummaryCards, type LaundrySummary } from '@/components/laundry-summary-cards';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import AppLayout from '@/layouts/app-layout';
 import { type BreadcrumbItem } from '@/types';
 import { Head, Link } from '@inertiajs/react';
 import { ArrowRight, ClipboardList, Plus, Shirt, Truck } from 'lucide-react';
 
+interface DashboardOrder {
+    id: number;
+    order_id?: number;
+    status: string;
+    total_amount: string | number;
+    grand_total?: string | number;
+    created_at: string | null;
+    customer?: { name?: string | null } | null;
+}
+
 interface DashboardProps {
     summary: LaundrySummary;
+    orders: {
+        data: DashboardOrder[];
+        current_page: number;
+        last_page: number;
+        prev_page_url: string | null;
+        next_page_url: string | null;
+        total: number;
+    };
 }
 
 const breadcrumbs: BreadcrumbItem[] = [
@@ -17,7 +37,29 @@ const breadcrumbs: BreadcrumbItem[] = [
     },
 ];
 
-export default function Dashboard({ summary }: DashboardProps) {
+function formatCurrency(amount: string | number) {
+    return new Intl.NumberFormat('en-PH', {
+        style: 'currency',
+        currency: 'PHP',
+        maximumFractionDigits: 2,
+    }).format(Number(amount));
+}
+
+function formatDate(value: string | null) {
+    if (!value) return '—';
+
+    const date = new Date(value);
+    return Number.isNaN(date.getTime()) ? '—' : new Intl.DateTimeFormat('en-PH', { dateStyle: 'medium' }).format(date);
+}
+
+function formatStatus(status: string) {
+    return status
+        .split('_')
+        .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+        .join(' ');
+}
+
+export default function Dashboard({ summary, orders }: DashboardProps) {
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
             <Head title="Dashboard" />
@@ -122,6 +164,72 @@ export default function Dashboard({ summary }: DashboardProps) {
                             </CardContent>
                         </Card>
                     </div>
+                </section>
+
+                <section aria-labelledby="order-history-heading">
+                    <Card>
+                        <CardHeader>
+                            <CardTitle id="order-history-heading">Order history</CardTitle>
+                            <CardDescription>Orders shown from newest to oldest.</CardDescription>
+                        </CardHeader>
+                        <CardContent className="space-y-4">
+                            {orders.data.length > 0 ? (
+                                <Table>
+                                    <TableHeader>
+                                        <TableRow>
+                                            <TableHead>Order ID</TableHead>
+                                            <TableHead>Customer</TableHead>
+                                            <TableHead>Status</TableHead>
+                                            <TableHead className="text-right">Total</TableHead>
+                                            <TableHead className="text-right">Date created</TableHead>
+                                        </TableRow>
+                                    </TableHeader>
+                                    <TableBody>
+                                        {orders.data.map((order) => (
+                                            <TableRow key={order.id}>
+                                                <TableCell className="font-medium">#{order.order_id ?? order.id}</TableCell>
+                                                <TableCell>{order.customer?.name || 'Unknown customer'}</TableCell>
+                                                <TableCell>
+                                                    <Badge variant="secondary">{formatStatus(order.status)}</Badge>
+                                                </TableCell>
+                                                <TableCell className="text-right tabular-nums">
+                                                    {formatCurrency(order.grand_total ?? order.total_amount)}
+                                                </TableCell>
+                                                <TableCell className="text-right">{formatDate(order.created_at)}</TableCell>
+                                            </TableRow>
+                                        ))}
+                                    </TableBody>
+                                </Table>
+                            ) : (
+                                <p className="text-muted-foreground py-8 text-center text-sm">No orders have been created yet.</p>
+                            )}
+                            {orders.last_page > 1 && (
+                                <div className="flex items-center justify-between border-t pt-4">
+                                    <Button asChild variant="outline" size="sm" disabled={!orders.prev_page_url}>
+                                        {orders.prev_page_url ? (
+                                            <Link href={orders.prev_page_url} preserveScroll>
+                                                Previous
+                                            </Link>
+                                        ) : (
+                                            <span>Previous</span>
+                                        )}
+                                    </Button>
+                                    <p className="text-muted-foreground text-sm">
+                                        Page {orders.current_page} of {orders.last_page}
+                                    </p>
+                                    <Button asChild variant="outline" size="sm" disabled={!orders.next_page_url}>
+                                        {orders.next_page_url ? (
+                                            <Link href={orders.next_page_url} preserveScroll>
+                                                Next
+                                            </Link>
+                                        ) : (
+                                            <span>Next</span>
+                                        )}
+                                    </Button>
+                                </div>
+                            )}
+                        </CardContent>
+                    </Card>
                 </section>
             </main>
         </AppLayout>

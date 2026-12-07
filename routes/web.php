@@ -4,6 +4,7 @@ use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
 use App\Http\Controllers\LaundryOrderController;
 use App\Http\Controllers\DeliveryController;
+use App\Models\LaundryOrder;
 use App\Services\DashboardSummaryService;
 
 Route::get('/', function () {
@@ -24,6 +25,11 @@ Route::middleware(['auth'])->group(function () {
     Route::get('dashboard', function (DashboardSummaryService $summaryService) {
         return Inertia::render('dashboard', [
             'summary' => $summaryService->get(),
+            'orders' => LaundryOrder::query()
+                ->with('customer')
+                ->orderByDesc('created_at')
+                ->orderByDesc('id')
+                ->paginate(10),
         ]);
     })->name('dashboard');
 });

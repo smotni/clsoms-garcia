@@ -11,11 +11,18 @@ class EditLaundryOrderRequest extends FormRequest
         return true;
     }
 
+    protected function prepareForValidation(): void
+    {
+        $address = preg_replace('/\s+/', ' ', trim((string) $this->input('address', ''))) ?? '';
+        $this->merge(['address' => $address]);
+    }
+
     public function rules(): array
     {
         return [
             'customer_name' => ['required', 'string', 'max:100', 'regex:/^[a-zA-Z\s\.\-]+$/'],
             'contact_number' => ['required', 'string', 'regex:/^[+0-9() .-]{10,20}$/'],
+            'address' => ['required', 'string', 'max:500'],
             'pickup_date' => ['required', 'date'],
             'status' => ['required', 'in:pending,processing,ready,completed,cancelled'],
             'payment_status' => ['required', 'in:Unpaid,Paid,Refunded'],
@@ -51,6 +58,8 @@ class EditLaundryOrderRequest extends FormRequest
         return [
             'customer_name.regex' => 'The customer name may only contain letters, spaces, and hyphens.',
             'contact_number.regex' => 'Enter a valid contact number using 10–11 digits.',
+            'address.required' => "Enter the customer's complete address.",
+            'address.max' => 'The address may not be greater than 500 characters.',
         ];
     }
 }

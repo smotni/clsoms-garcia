@@ -152,6 +152,7 @@ class LaundryOrderService
             ]);
 
             $delivery = $order->delivery;
+            $deliveryAddress = $validatedData['address'];
             $orderStatus = $validatedData['status'];
             $paymentStatus = $validatedData['payment_status'];
             $isCancelled = $orderStatus === 'cancelled' || $delivery?->delivery_status === 'cancelled';
@@ -192,6 +193,7 @@ class LaundryOrderService
                     $deliveryUpdates['delivery_status'] = 'cancelled';
                     $deliveryUpdates['delivered_at'] = null;
                 }
+                $deliveryUpdates['delivery_address'] = $deliveryAddress;
                 if ($deliveryUpdates !== []) {
                     $delivery->update($deliveryUpdates);
                 }
@@ -202,6 +204,7 @@ class LaundryOrderService
                         (bool) $order->express_service,
                     ),
                     'delivery_status' => $isCancelled ? 'cancelled' : 'scheduled',
+                    'delivery_address' => $deliveryAddress,
                 ]);
             }
         });

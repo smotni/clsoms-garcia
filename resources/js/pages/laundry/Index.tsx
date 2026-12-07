@@ -179,11 +179,6 @@ export default function Index({ orders, summary }: IndexProps) {
                                                             <p className="text-muted-foreground text-xs">
                                                                 {order.customer?.phone || 'Contact not recorded'}
                                                             </p>
-                                                            <p className="text-muted-foreground line-clamp-2 max-w-xs text-xs">
-                                                                {order.delivery?.delivery_address ||
-                                                                    order.customer?.address ||
-                                                                    'Address not recorded'}
-                                                            </p>
                                                         </TableCell>
                                                         <TableCell>
                                                             <Badge variant="outline" className={statusClass}>
@@ -318,6 +313,12 @@ export default function Index({ orders, summary }: IndexProps) {
                             <div>
                                 <p className="text-muted-foreground text-sm">Delivery date</p>
                                 <p className="font-medium">{formatDate(viewingOrder.delivery?.delivery_date)}</p>
+                            </div>
+                            <div className="sm:col-span-2">
+                                <p className="text-muted-foreground text-sm">Delivery address</p>
+                                <p className="font-medium">
+                                    {viewingOrder.delivery?.delivery_address || viewingOrder.customer?.address || 'Address not recorded'}
+                                </p>
                             </div>
                         </div>
                         {viewingOrder.order_details && viewingOrder.order_details.length > 0 && (

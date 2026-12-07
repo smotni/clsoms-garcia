@@ -109,6 +109,8 @@ class DashboardTest extends TestCase
         $this->get('/dashboard')
             ->assertInertia(fn ($page) => $page
                 ->component('dashboard')
+                ->where('orders.total', 4)
+                ->where('orders.data.0.id', $cancelledOrder->id)
                 ->where('summary.totalActiveOrders', 2)
                 ->where('summary.pendingOrders', 1)
                 ->where('summary.revenueCollected', 300)
@@ -121,5 +123,41 @@ class DashboardTest extends TestCase
                 ->where('summary.pendingOrders', 1)
                 ->where('summary.revenueCollected', 300)
                 ->where('summary.inTransitDeliveries', 1));
+    }
+
+    public function test_dashboard_order_history_is_paginated_from_newest_to_oldest(): void
+    {
+        $this->actingAs(User::factory()->create());
+        $customer = Customer::create([
+            'name' => 'History Customer',
+            'phone' => '9987654329',
+            'address' => 'N/A',
+        ]);
+        $orderIds = [];
+
+        for ($daysAgo = 0; $daysAgo < 11; $daysAgo++) {
+            $order = LaundryOrder::create([
+                'customer_id' => $customer->id,
+                'status' => 'pending',
+                'pickup_date' => now()->addDay()->toDateString(),
+                'total_amount' => 100,
+            ]);
+            $order->forceFill(['created_at' => now()->subDays($daysAgo)])->save();
+            $orderIds[] = $order->id;
+        }
+
+        $this->get('/dashboard')
+            ->assertInertia(fn ($page) => $page
+                ->component('dashboard')
+                ->where('orders.total', 11)
+                ->where('orders.last_page', 2)
+                ->has('orders.data', 10)
+                ->where('orders.data.0.id', $orderIds[0]));
+
+        $this->get('/dashboard?page=2')
+            ->assertInertia(fn ($page) => $page
+                ->component('dashboard')
+                ->where('orders.current_page', 2)
+                ->where('orders.data.0.id', $orderIds[10]));
     }
 }

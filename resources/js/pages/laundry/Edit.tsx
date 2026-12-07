@@ -3,6 +3,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Textarea } from '@/components/ui/textarea';
 import AppLayout from '@/layouts/app-layout';
 import { Head, Link, useForm } from '@inertiajs/react';
 import { ArrowLeft, Plus, Trash2 } from 'lucide-react';
@@ -24,7 +25,9 @@ interface Order {
     customer?: {
         name?: string | null;
         phone?: string | null;
+        address?: string | null;
     } | null;
+    delivery?: { delivery_address?: string | null } | null;
     order_details: {
         id: number;
         service_type_id: number;
@@ -43,6 +46,7 @@ export default function Edit({ order, serviceTypes }: EditProps) {
     const { data, setData, patch, processing, errors } = useForm({
         customer_name: order.customer?.name ?? '',
         contact_number: order.customer?.phone ?? '',
+        address: order.delivery?.delivery_address ?? order.customer?.address ?? '',
         pickup_date: order.pickup_date?.slice(0, 10) ?? '',
         status: order.status,
         payment_status: order.payment_status ?? 'Unpaid',
@@ -92,7 +96,7 @@ export default function Edit({ order, serviceTypes }: EditProps) {
                 <Card className="max-w-3xl">
                     <CardHeader>
                         <CardTitle>Order details</CardTitle>
-                        <CardDescription>Update customer, payment, order, and laundry item details.</CardDescription>
+                        <CardDescription>Update customer, delivery, payment, order, and laundry item details.</CardDescription>
                     </CardHeader>
                     <CardContent>
                         <form onSubmit={submit} className="space-y-6">
@@ -119,6 +123,20 @@ export default function Edit({ order, serviceTypes }: EditProps) {
                                         required
                                     />
                                     {errors.contact_number && <p className="text-destructive text-sm">{errors.contact_number}</p>}
+                                </div>
+                                <div className="space-y-2 sm:col-span-2">
+                                    <Label htmlFor="address">Delivery address</Label>
+                                    <Textarea
+                                        id="address"
+                                        autoComplete="street-address"
+                                        maxLength={500}
+                                        value={data.address}
+                                        onChange={(event) => setData('address', event.target.value)}
+                                        aria-invalid={Boolean(errors.address)}
+                                        placeholder="House No., Street, Barangay, City/Municipality, Province"
+                                        required
+                                    />
+                                    {errors.address && <p className="text-destructive text-sm">{errors.address}</p>}
                                 </div>
                                 <div className="space-y-2">
                                     <Label htmlFor="pickup_date">Pickup date</Label>

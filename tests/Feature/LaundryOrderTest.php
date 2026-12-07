@@ -115,18 +115,22 @@ class LaundryOrderTest extends TestCase
             'laundry_order_id' => $order->id,
             'delivery_date' => now()->addDays(3)->toDateString(),
             'delivery_status' => 'scheduled',
+            'delivery_address' => 'Original delivery location',
         ]);
 
         $this->get("/orders/{$order->id}/edit")
             ->assertOk()
             ->assertInertia(fn ($page) => $page
                 ->component('laundry/Edit')
-                ->where('order.customer.name', 'Test Customer'));
+                ->where('order.customer.name', 'Test Customer')
+                ->where('order.delivery.delivery_address', 'Original delivery location'));
 
         $pickupDate = now()->addDays(5)->toDateString();
+        $newAddress = '  25 New Street, Barangay Two, Cebu City, Cebu  ';
         $this->patch("/orders/{$order->id}", [
             'customer_name' => 'Updated Customer',
             'contact_number' => '09987654321',
+            'address' => $newAddress,
             'pickup_date' => $pickupDate,
             'status' => 'processing',
             'payment_status' => 'Unpaid',
@@ -143,6 +147,7 @@ class LaundryOrderTest extends TestCase
             'id' => $customer->id,
             'name' => 'Updated Customer',
             'phone' => '9987654321',
+            'address' => 'N/A',
         ]);
         $this->assertDatabaseHas('laundry_orders', [
             'id' => $order->id,
@@ -160,7 +165,13 @@ class LaundryOrderTest extends TestCase
             'laundry_order_id' => $order->id,
             'delivery_date' => Carbon::parse($pickupDate)->addDays(2)->startOfDay()->toDateTimeString(),
             'delivery_status' => 'scheduled',
+            'delivery_address' => '25 New Street, Barangay Two, Cebu City, Cebu',
         ]);
+
+        $this->get('/orders-list')
+            ->assertInertia(fn ($page) => $page
+                ->component('laundry/Index')
+                ->where('orders.data.0.delivery.delivery_address', '25 New Street, Barangay Two, Cebu City, Cebu'));
     }
 
     public function test_editing_a_delivered_order_keeps_it_paid_and_completed(): void
@@ -195,6 +206,7 @@ class LaundryOrderTest extends TestCase
         $this->patch("/orders/{$order->id}", [
             'customer_name' => 'Test Customer',
             'contact_number' => '9987654323',
+            'address' => '1 Example Street, Barangay Uno, City, Province',
             'pickup_date' => now()->addDay()->toDateString(),
             'status' => 'processing',
             'payment_status' => 'Unpaid',
@@ -245,6 +257,7 @@ class LaundryOrderTest extends TestCase
         $this->patch("/orders/{$order->id}", [
             'customer_name' => 'Cancel Customer',
             'contact_number' => '9987654326',
+            'address' => '1 Example Street, Barangay Uno, City, Province',
             'pickup_date' => now()->addDay()->toDateString(),
             'status' => 'cancelled',
             'payment_status' => 'Paid',
