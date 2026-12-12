@@ -45,6 +45,30 @@ class LaundryOrderController extends Controller
         ]);
     }
 
+    public function archived()
+    {
+        $orders = LaundryOrder::onlyTrashed()
+            ->with(['customer', 'delivery', 'orderDetails.serviceType'])
+            ->orderByDesc('deleted_at')
+            ->orderByDesc('id')
+            ->paginate(15);
+
+        return Inertia::render('laundry/Archived', [
+            'orders' => $orders,
+        ]);
+    }
+
+    public function restoreArchived(int $order): RedirectResponse
+    {
+        $laundryOrder = LaundryOrder::withTrashed()->findOrFail($order);
+
+        if ($laundryOrder->trashed()) {
+            $laundryOrder->restore();
+        }
+
+        return redirect()->route('orders.index')->with('success', 'Laundry order restored successfully!');
+    }
+
     public function store(StoreLaundryOrderRequest $request)
     {
         $this->orderService->processNewOrder($request->validated());

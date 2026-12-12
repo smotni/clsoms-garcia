@@ -30,6 +30,7 @@ class EditLaundryOrderRequest extends FormRequest
                 'before_or_equal:'.now()->endOfYear()->toDateString(),
             ],
             'status' => ['required', 'in:pending,processing,ready,completed,cancelled'],
+            'payment_method' => ['sometimes', 'nullable', 'in:Cash,GCash'],
             'payment_status' => ['required', 'in:Unpaid,Paid,Refunded'],
             'items' => ['required', 'array', 'min:1'],
             'items.*.service_type_id' => ['required', 'exists:service_types,id'],

@@ -44,6 +44,8 @@ export default function Create({ serviceTypes, expressFee, today, maxPickupDate 
         contact_number: '',
         address: '',
         pickup_date: '',
+        payment_method: '',
+        payment_status: 'Unpaid',
         express_service: defaultExpressService,
         items: [{ service_type_id: serviceTypes[0]?.id.toString() ?? '', weight_kg: '' }],
     });
@@ -272,6 +274,56 @@ export default function Create({ serviceTypes, expressFee, today, maxPickupDate 
                                                 }).format(expressFee)}{' '}
                                                 express fee.
                                             </p>
+                                        </div>
+                                    </div>
+                                </section>
+
+                                <section className="space-y-4 border-t pt-6">
+                                    <div>
+                                        <h2 className="text-sm font-semibold">Payment details</h2>
+                                        <p className="text-muted-foreground mt-1 text-sm">
+                                            Record how the customer will pay and the current payment status.
+                                        </p>
+                                    </div>
+                                    <div className="grid gap-5 sm:grid-cols-2">
+                                        <div className="space-y-2">
+                                            <Label htmlFor="payment_method">Payment method</Label>
+                                            <Select
+                                                value={data.payment_method}
+                                                onValueChange={(value) => {
+                                                    setSubmitted(false);
+                                                    setData('payment_method', value);
+                                                }}
+                                                required
+                                            >
+                                                <SelectTrigger id="payment_method" aria-invalid={Boolean(errors.payment_method)}>
+                                                    <SelectValue placeholder="Select a payment method" />
+                                                </SelectTrigger>
+                                                <SelectContent>
+                                                    <SelectItem value="Cash">Cash</SelectItem>
+                                                    <SelectItem value="GCash">GCash</SelectItem>
+                                                </SelectContent>
+                                            </Select>
+                                            {errors.payment_method && <p className="text-destructive text-sm">{errors.payment_method}</p>}
+                                        </div>
+                                        <div className="space-y-2">
+                                            <Label htmlFor="payment_status">Payment status</Label>
+                                            <Select
+                                                value={data.payment_status}
+                                                onValueChange={(value) => {
+                                                    setSubmitted(false);
+                                                    setData('payment_status', value);
+                                                }}
+                                            >
+                                                <SelectTrigger id="payment_status" aria-invalid={Boolean(errors.payment_status)}>
+                                                    <SelectValue />
+                                                </SelectTrigger>
+                                                <SelectContent>
+                                                    <SelectItem value="Unpaid">Unpaid</SelectItem>
+                                                    <SelectItem value="Paid">Paid</SelectItem>
+                                                </SelectContent>
+                                            </Select>
+                                            {errors.payment_status && <p className="text-destructive text-sm">{errors.payment_status}</p>}
                                         </div>
                                     </div>
                                 </section>

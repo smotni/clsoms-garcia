@@ -17,6 +17,7 @@ class LaundryOrder extends Model
     protected $fillable = [
         'customer_id',
         'status',
+        'payment_method',
         'payment_status',
         'pickup_date',
         'express_service',

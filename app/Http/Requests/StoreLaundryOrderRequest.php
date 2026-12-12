@@ -29,6 +29,7 @@ class StoreLaundryOrderRequest extends FormRequest
             'contact_number'    => ['required', 'string', 'regex:/^[+0-9() .-]{10,20}$/'],
             'address'           => ['required', 'string', 'max:500'],
             'pickup_date'       => ['required', 'date', 'after_or_equal:today', 'before_or_equal:'.now()->endOfYear()->toDateString()],
+            'payment_method'    => ['nullable', 'in:Cash,GCash'],
             'payment_status'    => ['nullable', 'in:Unpaid,Paid'],
             'express_service'   => ['nullable', 'boolean'],
 

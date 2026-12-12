@@ -16,6 +16,8 @@ Route::middleware(['auth'])->group(function () {
     Route::get('/customers/lookup', [LaundryOrderController::class, 'lookupCustomer'])->name('customers.lookup');
     Route::post('/orders', [LaundryOrderController::class, 'store'])->name('orders.store');
     Route::get('/orders-list', [LaundryOrderController::class, 'index'])->name('orders.index');
+    Route::get('/orders-archived', [LaundryOrderController::class, 'archived'])->name('orders.archived');
+    Route::post('/orders/{order}/restore', [LaundryOrderController::class, 'restoreArchived'])->name('orders.restore');
     Route::get('/orders/{order}/edit', [LaundryOrderController::class, 'updateForm'])->name('orders.edit');
     Route::get('/orders/{order}/update', [LaundryOrderController::class, 'updateForm'])->name('orders.update-form');
     Route::get('/orders/{order}/delete', [LaundryOrderController::class, 'confirmDelete'])->name('orders.delete-confirm');

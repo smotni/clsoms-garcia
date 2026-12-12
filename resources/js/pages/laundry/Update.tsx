@@ -19,6 +19,7 @@ interface Order {
     id: number;
     order_id?: number;
     status: string;
+    payment_method: string | null;
     payment_status: string;
     pickup_date: string | null;
     express_fee: string | number;
@@ -53,6 +54,7 @@ export default function Update({ order, serviceTypes, minPickupDate, maxPickupDa
         address: order.delivery?.delivery_address ?? order.customer?.address ?? '',
         pickup_date: pickupDateInCurrentYear,
         status: order.status,
+        payment_method: order.payment_method ?? '',
         payment_status: order.payment_status ?? 'Unpaid',
         items: order.order_details.map((item) => ({
             service_type_id: item.service_type_id.toString(),
@@ -176,6 +178,19 @@ export default function Update({ order, serviceTypes, minPickupDate, maxPickupDa
                                         </SelectContent>
                                     </Select>
                                     {errors.status && <p className="text-destructive text-sm">{errors.status}</p>}
+                                </div>
+                                <div className="space-y-2">
+                                    <Label htmlFor="payment_method">Payment method</Label>
+                                    <Select value={data.payment_method} onValueChange={(value) => setData('payment_method', value)}>
+                                        <SelectTrigger id="payment_method" aria-invalid={Boolean(errors.payment_method)}>
+                                            <SelectValue placeholder="Select a payment method" />
+                                        </SelectTrigger>
+                                        <SelectContent>
+                                            <SelectItem value="Cash">Cash</SelectItem>
+                                            <SelectItem value="GCash">GCash</SelectItem>
+                                        </SelectContent>
+                                    </Select>
+                                    {errors.payment_method && <p className="text-destructive text-sm">{errors.payment_method}</p>}
                                 </div>
                                 <div className="space-y-2">
                                     <Label htmlFor="payment_status">Payment status</Label>

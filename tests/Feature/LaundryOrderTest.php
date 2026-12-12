@@ -136,6 +136,7 @@ class LaundryOrderTest extends TestCase
             'address' => $newAddress,
             'pickup_date' => $pickupDate,
             'status' => 'processing',
+            'payment_method' => 'Cash',
             'payment_status' => 'Unpaid',
             'items' => [
                 [
@@ -155,6 +156,7 @@ class LaundryOrderTest extends TestCase
         $this->assertDatabaseHas('laundry_orders', [
             'id' => $order->id,
             'status' => 'pending',
+            'payment_method' => 'Cash',
             'pickup_date' => Carbon::parse($pickupDate)->startOfDay()->toDateTimeString(),
             'total_amount' => 200,
         ]);
@@ -174,6 +176,8 @@ class LaundryOrderTest extends TestCase
         $this->get('/orders-list')
             ->assertInertia(fn ($page) => $page
                 ->component('laundry/Index')
+                ->where('orders.data.0.payment_method', 'Cash')
+                ->where('orders.data.0.payment_status', 'Unpaid')
                 ->where('orders.data.0.delivery.delivery_address', '25 New Street, Barangay Two, Cebu City, Cebu'));
     }
 
@@ -284,7 +288,7 @@ class LaundryOrderTest extends TestCase
         ]);
     }
 
-    public function test_order_can_be_archived_without_permanently_deleting_it(): void
+    public function test_order_can_be_archived_viewed_and_restored(): void
     {
         $customer = Customer::create([
             'name' => 'Test Customer',
@@ -312,10 +316,85 @@ class LaundryOrderTest extends TestCase
             ->assertInertia(fn ($page) => $page
                 ->component('laundry/Index')
                 ->where('orders.total', 0));
+        $this->get('/orders-archived')
+            ->assertInertia(fn ($page) => $page
+                ->component('laundry/Archived')
+                ->where('orders.total', 1)
+                ->where('orders.data.0.id', $order->id)
+                ->where('orders.data.0.customer.address', 'N/A'));
         $this->get('/deliveries')
             ->assertInertia(fn ($page) => $page
                 ->component('deliveries/Index')
                 ->where('deliveries.total', 0));
+
+        $this->post("/orders/{$order->id}/restore")
+            ->assertRedirect('/orders-list')
+            ->assertSessionHas('success');
+
+        $this->post("/orders/{$order->id}/restore")
+            ->assertRedirect('/orders-list')
+            ->assertSessionHas('success');
+
+        $this->assertNotSoftDeleted('laundry_orders', ['id' => $order->id]);
+        $this->get('/orders-list')
+            ->assertInertia(fn ($page) => $page
+                ->component('laundry/Index')
+                ->where('orders.total', 1));
+        $this->get('/orders-archived')
+            ->assertInertia(fn ($page) => $page
+                ->component('laundry/Archived')
+                ->where('orders.total', 0));
+    }
+
+    public function test_archived_orders_older_than_one_month_are_permanently_deleted(): void
+    {
+        $service = ServiceType::create([
+            'name' => 'Wash',
+            'price_per_kg' => 50,
+        ]);
+        $customer = Customer::create([
+            'name' => 'Test Customer',
+            'phone' => '9987654322',
+            'address' => 'N/A',
+        ]);
+        $expiredOrder = LaundryOrder::create([
+            'customer_id' => $customer->id,
+            'status' => 'pending',
+            'pickup_date' => now()->addDay()->toDateString(),
+            'total_amount' => 50,
+        ]);
+        $expiredOrder->orderDetails()->create([
+            'service_type_id' => $service->id,
+            'weight' => 1,
+            'subtotal' => 50,
+        ]);
+        $expiredDelivery = Delivery::create([
+            'laundry_order_id' => $expiredOrder->id,
+            'delivery_date' => now()->addDays(3)->toDateString(),
+            'delivery_status' => 'scheduled',
+        ]);
+        $recentOrder = LaundryOrder::create([
+            'customer_id' => $customer->id,
+            'status' => 'pending',
+            'pickup_date' => now()->addDay()->toDateString(),
+            'total_amount' => 100,
+        ]);
+
+        $expiredOrder->delete();
+        $recentOrder->delete();
+        LaundryOrder::withTrashed()
+            ->whereKey($expiredOrder->id)
+            ->update(['deleted_at' => now()->subMonthNoOverflow()->subMinute()]);
+
+        $this->artisan('orders:purge-expired-archives')
+            ->expectsOutput('Permanently deleted 1 expired archived order(s).')
+            ->assertExitCode(0);
+
+        $this->assertDatabaseMissing('laundry_orders', ['id' => $expiredOrder->id]);
+        $this->assertDatabaseMissing('order_details', ['laundry_order_id' => $expiredOrder->id]);
+        $this->assertDatabaseMissing('deliveries', ['id' => $expiredDelivery->id]);
+        $this->assertSoftDeleted('laundry_orders', ['id' => $recentOrder->id]);
+        $this->assertDatabaseHas('customers', ['id' => $customer->id]);
     }
 
     public function test_order_submission_saves_customer_order_and_selected_service(): void
@@ -332,6 +411,8 @@ class LaundryOrderTest extends TestCase
             'contact_number' => '+63 (993) 606-3268',
             'address' => '  42 Main Street, Barangay Uno,  Cebu City, Cebu  ',
             'pickup_date' => $pickupDate,
+            'payment_method' => 'GCash',
+            'payment_status' => 'Paid',
             'items' => [
                 [
                     'service_type_id' => (string) $service->id,
@@ -354,7 +435,8 @@ class LaundryOrderTest extends TestCase
 
         $this->assertDatabaseHas('laundry_orders', [
             'status' => 'pending',
-            'payment_status' => 'Unpaid',
+            'payment_method' => 'GCash',
+            'payment_status' => 'Paid',
             'pickup_date' => Carbon::parse($pickupDate)->startOfDay()->toDateTimeString(),
             'express_service' => false,
             'express_fee' => 0,
@@ -373,6 +455,62 @@ class LaundryOrderTest extends TestCase
             'delivery_date' => Carbon::parse($pickupDate)->addDays(2)->startOfDay()->toDateTimeString(),
             'delivery_status' => 'scheduled',
         ]);
+    }
+
+    public function test_payment_methods_are_limited_to_cash_and_gcash(): void
+    {
+        $service = ServiceType::create([
+            'name' => 'Wash',
+            'price_per_kg' => 50,
+        ]);
+        $orderDetails = [
+            [
+                'service_type_id' => (string) $service->id,
+                'weight_kg' => '1',
+            ],
+        ];
+        $orderData = [
+            'customer_name' => 'Test Customer',
+            'contact_number' => '09936063268',
+            'address' => '1 Example Street, Barangay Uno, City, Province',
+            'pickup_date' => now()->addDay()->toDateString(),
+            'payment_method' => 'Bank Transfer',
+            'payment_status' => 'Unpaid',
+            'items' => $orderDetails,
+        ];
+
+        $this->from('/create-order')->post('/orders', $orderData)
+            ->assertRedirect('/create-order')
+            ->assertSessionHasErrors('payment_method');
+
+        $customer = Customer::create([
+            'name' => 'Test Customer',
+            'phone' => '9936063268',
+            'address' => '1 Example Street, Barangay Uno, City, Province',
+        ]);
+        $order = LaundryOrder::create([
+            'customer_id' => $customer->id,
+            'status' => 'pending',
+            'pickup_date' => now()->addDay()->toDateString(),
+            'total_amount' => 50,
+        ]);
+        $order->orderDetails()->create([
+            'service_type_id' => $service->id,
+            'weight' => 1,
+            'subtotal' => 50,
+        ]);
+
+        $this->from("/orders/{$order->id}/edit")->patch("/orders/{$order->id}", [
+            'customer_name' => 'Test Customer',
+            'contact_number' => '9936063268',
+            'address' => '1 Example Street, Barangay Uno, City, Province',
+            'pickup_date' => now()->addDay()->toDateString(),
+            'status' => 'pending',
+            'payment_method' => 'Bank Transfer',
+            'payment_status' => 'Unpaid',
+            'items' => $orderDetails,
+        ])->assertRedirect("/orders/{$order->id}/edit")
+            ->assertSessionHasErrors('payment_method');
     }
 
     public function test_past_pickup_dates_are_rejected(): void

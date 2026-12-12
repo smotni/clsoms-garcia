@@ -74,6 +74,8 @@ class LaundryOrderService
             $order = $this->createOrder([
                 'customer_id' => $customer->id,
                 'status' => 'pending',
+                'payment_method' => $validatedData['payment_method'] ?? null,
+                'payment_status' => $validatedData['payment_status'] ?? 'Unpaid',
                 'pickup_date' => $validatedData['pickup_date'],
                 'express_service' => $expressService,
                 'express_fee' => $expressFee,
@@ -169,12 +171,16 @@ class LaundryOrderService
                 $paymentStatus = 'Paid';
             }
 
-            $order->update([
+            $orderUpdates = [
                 'status' => $orderStatus,
                 'payment_status' => $paymentStatus,
                 'pickup_date' => $validatedData['pickup_date'],
                 'total_amount' => $grandTotal,
-            ]);
+            ];
+            if (\array_key_exists('payment_method', $validatedData)) {
+                $orderUpdates['payment_method'] = $validatedData['payment_method'];
+            }
+            $order->update($orderUpdates);
 
             $order->orderDetails()->delete();
             foreach ($detailsData as $detail) {

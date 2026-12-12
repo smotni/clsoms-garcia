@@ -14,6 +14,7 @@ interface Order {
     order_id?: number;
     customer?: { name?: string | null; phone?: string | null; address?: string | null } | null;
     status?: string | null;
+    payment_method?: string | null;
     payment_status?: string | null;
     pickup_date?: string | null;
     express_service?: boolean;
@@ -56,6 +57,9 @@ const statusStyles: Record<string, string> = {
     rescheduled: 'border-violet-200 bg-violet-50 text-violet-700 dark:border-violet-900 dark:bg-violet-950 dark:text-violet-300',
     in_transit: 'border-blue-200 bg-blue-50 text-blue-700 dark:border-blue-900 dark:bg-blue-950 dark:text-blue-300',
     delivered: 'border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-900 dark:bg-emerald-950 dark:text-emerald-300',
+    paid: 'border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-900 dark:bg-emerald-950 dark:text-emerald-300',
+    unpaid: 'border-amber-200 bg-amber-50 text-amber-700 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-300',
+    refunded: 'border-muted bg-muted text-muted-foreground',
     cancelled: 'border-destructive/20 bg-destructive/10 text-destructive',
 };
 
@@ -102,12 +106,20 @@ export default function Index({ orders, summary }: IndexProps) {
                         <h1 className="text-3xl font-semibold tracking-tight">Laundry orders</h1>
                         <p className="text-muted-foreground text-sm">Review and manage orders placed by your customers.</p>
                     </div>
-                    <Button asChild>
-                        <Link href="/create-order">
-                            <Plus aria-hidden="true" />
-                            Create order
-                        </Link>
-                    </Button>
+                    <div className="flex items-center gap-2">
+                        <Button asChild variant="outline">
+                            <Link href="/orders-archived">
+                                <Archive aria-hidden="true" />
+                                Archived
+                            </Link>
+                        </Button>
+                        <Button asChild>
+                            <Link href="/create-order">
+                                <Plus aria-hidden="true" />
+                                Create order
+                            </Link>
+                        </Button>
+                    </div>
                 </div>
 
                 <LaundrySummaryCards summary={summary} />
@@ -153,6 +165,7 @@ export default function Index({ orders, summary }: IndexProps) {
                                                 <TableHead>Customer details</TableHead>
                                                 <TableHead>Laundry status</TableHead>
                                                 <TableHead>Delivery status</TableHead>
+                                                <TableHead>Payment status</TableHead>
                                                 <TableHead>Grand total</TableHead>
                                                 <TableHead className="pr-6 text-right">Date created</TableHead>
                                                 <TableHead className="pr-6 text-right">Actions</TableHead>
@@ -163,6 +176,7 @@ export default function Index({ orders, summary }: IndexProps) {
                                                 const status = order.status?.trim() || 'Pending';
                                                 const statusClass =
                                                     statusStyles[status.toLowerCase()] ?? 'border-muted bg-muted text-muted-foreground';
+                                                const paymentStatus = order.payment_status?.trim() || 'Unpaid';
 
                                                 return (
                                                     <TableRow key={order.order_id ?? order.id}>
@@ -171,6 +185,9 @@ export default function Index({ orders, summary }: IndexProps) {
                                                             <p className="font-medium">{order.customer?.name || 'Unknown customer'}</p>
                                                             <p className="text-muted-foreground text-xs">
                                                                 {order.customer?.phone || 'Contact not recorded'}
+                                                            </p>
+                                                            <p className="text-muted-foreground max-w-56 truncate text-xs" title={order.customer?.address || undefined}>
+                                                                {order.customer?.address || 'Address not recorded'}
                                                             </p>
                                                         </TableCell>
                                                         <TableCell>
@@ -192,6 +209,17 @@ export default function Index({ orders, summary }: IndexProps) {
                                                             ) : (
                                                                 <span className="text-muted-foreground">Not scheduled</span>
                                                             )}
+                                                        </TableCell>
+                                                        <TableCell>
+                                                            <Badge
+                                                                variant="outline"
+                                                                className={
+                                                                    statusStyles[paymentStatus.toLowerCase()] ??
+                                                                    'border-muted bg-muted text-muted-foreground'
+                                                                }
+                                                            >
+                                                                {paymentStatus}
+                                                            </Badge>
                                                         </TableCell>
                                                         <TableCell className="tabular-nums">
                                                             {formatCurrency(order.grand_total ?? order.total_amount)}
@@ -291,6 +319,10 @@ export default function Index({ orders, summary }: IndexProps) {
                             <div>
                                 <p className="text-muted-foreground text-sm">Order status</p>
                                 <p className="font-medium">{formatStatus(viewingOrder.status?.trim() || 'pending')}</p>
+                            </div>
+                            <div>
+                                <p className="text-muted-foreground text-sm">Payment method</p>
+                                <p className="font-medium">{viewingOrder.payment_method ?? 'Not recorded'}</p>
                             </div>
                             <div>
                                 <p className="text-muted-foreground text-sm">Payment status</p>
